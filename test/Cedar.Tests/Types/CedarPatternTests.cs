@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json;
 using Cedar.Tests.TestSupport;
 using Cedar.Types;
 using Xunit;
@@ -166,6 +167,20 @@ public sealed class CedarPatternTests
         Assert.True(pattern.Match(new CedarString(string.Empty)));
         Assert.False(pattern.Match(new CedarString("a")));
         Assert.Equal(string.Empty, pattern.ToPatternText());
+    }
+
+    [Fact]
+    public void JsonEmptyArrayDeserializesToEmptyPattern()
+    {
+        CedarPattern pattern = JsonSerializer.Deserialize<CedarPattern>("[]")!;
+
+        CedarAssert.Equal(new CedarPattern(), pattern);
+        Assert.True(pattern.Match(new CedarString(string.Empty)));
+        Assert.False(pattern.Match(new CedarString("a")));
+
+        string json = JsonSerializer.Serialize(pattern);
+        CedarPattern roundTripped = JsonSerializer.Deserialize<CedarPattern>(json)!;
+        CedarAssert.Equal(pattern, roundTripped);
     }
 
     [Fact]

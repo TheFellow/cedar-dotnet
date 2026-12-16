@@ -286,11 +286,6 @@ public sealed record CedarPattern : CedarValue
             }
         }
 
-        if (values.Count == 0)
-        {
-            throw new JsonException("Pattern arrays must include at least one component.");
-        }
-
         return new CedarPattern([.. values]);
     }
 

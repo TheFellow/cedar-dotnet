@@ -700,16 +700,21 @@ public sealed class PolicyJsonTests
     }
 
     [Fact]
-    public void UnmarshalJson_LikePatternMustNotBeEmpty_ThrowsJsonException()
+    public void UnmarshalJson_LikeEmptyPattern_DecodesAsEmptyPattern()
     {
-        Assert.Throws<JsonException>(() => UnmarshalPolicyWithConditionBody("""
+        Policy policy = UnmarshalPolicyWithConditionBody("""
             {
               "like": {
                 "left": { "Value": "text" },
                 "pattern": []
               }
             }
-            """));
+            """);
+
+        NodeLike like = Assert.IsType<NodeLike>(Assert.Single(policy.Ast.Conditions));
+        Assert.Equal(new CedarPattern(), like.Pattern);
+        Assert.True(like.Pattern.Match(new CedarString(string.Empty)));
+        Assert.False(like.Pattern.Match(new CedarString("text")));
     }
 
     [Fact]
