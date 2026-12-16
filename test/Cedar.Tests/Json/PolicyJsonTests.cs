@@ -791,6 +791,23 @@ public sealed class PolicyJsonTests
     }
 
     [Fact]
+    public void UnmarshalJson_RecordNullValue_ThrowsJsonException()
+    {
+        JsonException ex = Assert.Throws<JsonException>(() => UnmarshalPolicyWithConditionBody("""
+            { "Record": { "a": null } }
+            """));
+        Assert.Contains("\"a\"", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnmarshalJson_RecordPairsNullValue_ThrowsJsonException()
+    {
+        Assert.Throws<JsonException>(() => UnmarshalPolicyWithConditionBody("""
+            { "Record": { "pairs": [ { "key": "a", "value": null } ] } }
+            """));
+    }
+
+    [Fact]
     public void UnmarshalJson_UnknownScopeOp_ThrowsJsonException()
     {
         const string json = """

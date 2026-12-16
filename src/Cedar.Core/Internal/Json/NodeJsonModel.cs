@@ -351,7 +351,7 @@ internal static class NodeJsonModel
 
             elements.Add(new NodeRecordElement(
                 new CedarString(property.Key),
-                ToAst(property.Value ?? throw new JsonException("Record values cannot be null."))));
+                ToAst(property.Value ?? throw new JsonException($"Error in record: null value for \"{property.Key}\"."))));
         }
 
         return new NodeRecord(elements.ToImmutable());
