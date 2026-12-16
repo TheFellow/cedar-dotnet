@@ -32,7 +32,10 @@ Processing one commit at a time ensures semantic dependencies are preserved and 
 Run `attractor --validate semport/semport.dot` to check the graph. Run the
 pipeline from a dedicated checkout with a clean working tree and index and a
 configured push upstream. The pipeline pushes each completed disposition before
-moving to the next upstream commit.
+moving to the next upstream commit. Each run processes up to ten dispositions,
+leaving any remaining entries in the ledger for the next run. When using
+Attractor's signed-in providers, run
+`attractor semport/semport.dot --auto-approve`.
 
 The validation stage builds the solution and runs the four unit-test suites.
 If a repair still fails validation, the pipeline discards the port edits,

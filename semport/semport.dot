@@ -28,10 +28,8 @@ digraph cedar_dotnet_semport {
     cwd=".",
     fidelity="full",
     fresh_session="true",
-    max_turns="80",
-    max_tool_rounds="80",
+    timeout="8m",
     max_retries="3",
-    reasoning_effort="high",
     prompt="Analyze one upstream commit. Read .ai/semport_new_commits.md for the short SHA, then run git -C inspiration/cedar-go show <shortsha> for the full upstream diff. Decide whether the change needs a C# port.\n\nWrite .ai/semport_plan.md with PORT or SKIP as the exact first line and a blank second line.\n- PORT: include the commit summary, semantic analysis, and concrete port tasks with Go and C# file references where known.\n- SKIP: write the full Markdown breadcrumb, including commit subject, author, date, a short rationale, and the touched upstream files. This body will be saved under semport/skipped/<sha>.md.\n\nLeave the repository and index untouched."
   ];
 
@@ -50,10 +48,8 @@ digraph cedar_dotnet_semport {
     cwd=".",
     fidelity="full",
     fresh_session="true",
-    max_turns="60",
-    max_tool_rounds="60",
+    timeout="8m",
     max_retries="3",
-    reasoning_effort="high",
     prompt="Read .ai/semport_plan.md and locate the relevant C# types and files. Write .ai/semport_plan_finalized.md with concrete C# file:line references, the upstream files to consult, acceptance criteria, and Go-to-C# mapping notes for non-obvious cases. Leave the repository and index untouched."
   ];
 
@@ -71,10 +67,8 @@ digraph cedar_dotnet_semport {
     class="implementer",
     cwd=".",
     fresh_session="true",
-    max_turns="160",
-    max_tool_rounds="160",
+    timeout="20m",
     max_retries="3",
-    reasoning_effort="high",
     prompt="Implement the port described in .ai/semport_plan_finalized.md. Read CLAUDE.md and the referenced upstream Go files. Preserve semantic behavior and C# conventions, including explicit usings and the Cedar.Core/Cedar.Ast Compile Include/Remove split.\n\nMake the minimum relevant changes under src/, test/, and benchmarks/. Document public APIs, add xUnit coverage for new behavior, and leave the ledger, breadcrumb files, and Git index untouched."
   ];
 
@@ -92,9 +86,7 @@ digraph cedar_dotnet_semport {
     class="implementer",
     cwd=".",
     fresh_session="true",
-    max_turns="80",
-    max_tool_rounds="80",
-    reasoning_effort="high",
+    timeout="15m",
     prompt="Read .ai/semport_validation_report.md for diagnostics and .ai/semport_plan_finalized.md for the intended behavior. Diagnose the underlying issue using the upstream and C# sources. Repair only the port and its tests or benchmarks as needed. Leave the ledger, breadcrumb files, and Git index untouched. The next validation stage measures the result."
   ];
 
@@ -130,10 +122,8 @@ digraph cedar_dotnet_semport {
     cwd=".",
     fidelity="full",
     fresh_session="true",
-    max_turns="40",
-    max_tool_rounds="40",
+    timeout="8m",
     max_retries="3",
-    reasoning_effort="high",
     prompt="Review the validated C# port for semantic faithfulness. Read .ai/semport_plan_finalized.md and .ai/semport_new_commits.md. Consult the upstream diff, use git diff HEAD for tracked changes, and use git status --short to identify and inspect new files. Check edge cases, error propagation, test coverage, and project conventions. Leave source files and the index untouched.\n\nWrite .ai/semport_review.md with APPROVED or REVISE as the exact first line. For REVISE, give concrete issues with file:line references. For APPROVED, also write .ai/semport_commit_msg.txt with subject 'semport: implement <shortsha> - <brief description>', a blank line, and a short summary of the changes."
   ];
 
@@ -151,10 +141,8 @@ digraph cedar_dotnet_semport {
     class="implementer",
     cwd=".",
     fresh_session="true",
-    max_turns="120",
-    max_tool_rounds="120",
+    timeout="15m",
     max_visits="5",
-    reasoning_effort="high",
     prompt="Read .ai/semport_review.md and address the identified issues. Keep changes within src/, test/, and benchmarks/ and leave the ledger, breadcrumb files, and Git index untouched. The pipeline will validate and review the revised port."
   ];
 
@@ -217,6 +205,9 @@ digraph cedar_dotnet_semport {
   CommitAndUpdate -> Push;
   CommitSkip -> Push;
   WedgeAcknowledge -> Push;
+  // Attractor 0.20 allows ten loop restarts. A run can complete ten
+  // dispositions and leave the remaining ledger entries for the next run.
+  Push -> Exit                       [condition="outcome=success && internal.loop_restart_count=9", label="batch complete"];
   Push -> FetchUpstream              [loop_restart="true"];
 
   // Linear tool stages already stop on a command failure. Branches also
