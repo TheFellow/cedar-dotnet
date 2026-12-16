@@ -445,8 +445,11 @@ internal static class SchemaJsonConverter
     }
 
     // CheckTypeMembers checks a type's members as Rust Cedar does: "type" is
-    // required, and an Entity, Extension, or EntityOrCommon type must have a
-    // non-empty "name". (Upstream 6aa2631 adds the wrong-kind member rejection here.)
+    // required; an Entity, Extension, or EntityOrCommon type must have a
+    // non-empty "name"; and a member that doesn't belong to the type's kind is
+    // rejected: only a Set may have "element", only a Record may have
+    // "attributes", and only an Entity, Extension, or EntityOrCommon type may
+    // have "name".
     private static string CheckTypeMembers(JsonTypeModel model)
     {
         string? type = model.Type;
@@ -458,6 +461,29 @@ internal static class SchemaJsonConverter
         if (type is "Entity" or "Extension" or "EntityOrCommon" && string.IsNullOrEmpty(model.Name))
         {
             throw new JsonException($"type \"{type}\" requires \"name\"");
+        }
+
+        string? allowed = type switch
+        {
+            "Set" => "element",
+            "Record" => "attributes",
+            "Entity" or "Extension" or "EntityOrCommon" => "name",
+            _ => null
+        };
+
+        if (model.Element is not null && allowed != "element")
+        {
+            throw new JsonException($"type \"{type}\" cannot have \"element\"");
+        }
+
+        if (model.Attributes is not null && allowed != "attributes")
+        {
+            throw new JsonException($"type \"{type}\" cannot have \"attributes\"");
+        }
+
+        if (!string.IsNullOrEmpty(model.Name) && allowed != "name")
+        {
+            throw new JsonException($"type \"{type}\" cannot have \"name\"");
         }
 
         return type;

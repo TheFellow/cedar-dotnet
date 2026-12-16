@@ -567,6 +567,53 @@ public sealed class SchemaJsonTests
     }
 
     [Theory]
+    [InlineData("{\"type\":\"Set\",\"element\":{\"type\":\"Long\"}}")]
+    [InlineData("{\"type\":\"Record\",\"attributes\":{}}")]
+    [InlineData("{\"type\":\"Entity\",\"name\":\"User\"}")]
+    [InlineData("{\"type\":\"Extension\",\"name\":\"ipaddr\"}")]
+    [InlineData("{\"type\":\"EntityOrCommon\",\"name\":\"User\"}")]
+    [InlineData("{\"type\":\"Long\"}")]
+    [InlineData("{\"type\":\"PersonType\"}")]
+    [InlineData("{\"type\":\"Long\",\"name\":null}")]
+    [InlineData("{\"type\":\"Long\",\"element\":null,\"attributes\":null}")]
+    public void UnmarshalJson_TypeMembersMatchingKind_Accepted(string type)
+    {
+        string json = "{\"\":{\"entityTypes\":{},\"actions\":{},\"commonTypes\":{\"PersonType\":{\"type\":\"Long\"},\"T\":" + type + "}}}";
+
+        Assert.NotNull(SchemaDocument.UnmarshalJson(json));
+    }
+
+    [Theory]
+    [InlineData("{\"type\":\"Long\",\"name\":\"x\"}")]
+    [InlineData("{\"type\":\"String\",\"element\":{\"type\":\"Long\"}}")]
+    [InlineData("{\"type\":\"Boolean\",\"attributes\":{}}")]
+    [InlineData("{\"type\":\"PersonType\",\"name\":\"x\"}")]
+    [InlineData("{\"type\":\"Set\",\"element\":{\"type\":\"Long\"},\"name\":\"x\"}")]
+    [InlineData("{\"type\":\"Set\",\"element\":{\"type\":\"Long\"},\"attributes\":{}}")]
+    [InlineData("{\"type\":\"Record\",\"attributes\":{},\"element\":{\"type\":\"Long\"}}")]
+    [InlineData("{\"type\":\"Record\",\"attributes\":{},\"name\":\"x\"}")]
+    [InlineData("{\"type\":\"Entity\",\"name\":\"User\",\"element\":{\"type\":\"Long\"}}")]
+    [InlineData("{\"type\":\"Extension\",\"name\":\"ipaddr\",\"attributes\":{}}")]
+    [InlineData("{\"type\":\"Record\",\"attributes\":{\"a\":{\"type\":\"Long\",\"name\":\"x\"}}}")]
+    [InlineData("{\"type\":\"Set\",\"element\":{\"type\":\"Long\",\"name\":\"x\"}}")]
+    public void UnmarshalJson_TypeMemberWrongKind_Throws(string type)
+    {
+        string json = "{\"\":{\"entityTypes\":{},\"actions\":{},\"commonTypes\":{\"PersonType\":{\"type\":\"Long\"},\"T\":" + type + "}}}";
+
+        Assert.Throws<JsonException>(() => SchemaDocument.UnmarshalJson(json));
+    }
+
+    [Fact]
+    public void UnmarshalJson_EntityShapeWrongKindMember_Throws()
+    {
+        const string json = "{\"\":{\"entityTypes\":{\"Foo\":{\"shape\":{\"type\":\"Record\",\"attributes\":{},\"name\":\"x\"}}},\"actions\":{}}}";
+
+        JsonException exception = Assert.Throws<JsonException>(() => SchemaDocument.UnmarshalJson(json));
+
+        Assert.Equal("entity \"Foo\" shape: type \"Record\" cannot have \"name\"", exception.Message);
+    }
+
+    [Theory]
     [InlineData("{}")]
     [InlineData("{\"principalTypes\":null,\"resourceTypes\":null}")]
     public void UnmarshalJson_AppliesToMissingOrNullTypeLists_Accepted(string appliesTo)
