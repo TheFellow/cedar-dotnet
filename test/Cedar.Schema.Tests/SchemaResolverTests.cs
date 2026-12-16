@@ -54,6 +54,141 @@ public sealed class SchemaResolverTests
     }
 
     [Fact]
+    public void Resolve_UnqualifiedActionTypedParentPrefersCurrentNamespace()
+    {
+        const string cedar =
+            """
+            namespace NS {
+                action readOnly;
+                action view in [Action::"readOnly"];
+            }
+            """;
+
+        ResolvedSchema resolved = SchemaDocument.UnmarshalCedar(cedar).Resolve();
+        ResolvedAction action = resolved.Actions[new EntityUid(new EntityType("NS::Action"), new CedarString("view"))];
+
+        Assert.Equal(
+            new EntityUid(new EntityType("NS::Action"), new CedarString("readOnly")),
+            Assert.Single(action.Entity.Parents));
+    }
+
+    [Fact]
+    public void Resolve_BareActionParentPrefersCurrentNamespace()
+    {
+        const string cedar =
+            """
+            namespace NS {
+                action readOnly;
+                action view in [readOnly];
+            }
+            """;
+
+        ResolvedSchema resolved = SchemaDocument.UnmarshalCedar(cedar).Resolve();
+        ResolvedAction action = resolved.Actions[new EntityUid(new EntityType("NS::Action"), new CedarString("view"))];
+
+        Assert.Equal(
+            new EntityUid(new EntityType("NS::Action"), new CedarString("readOnly")),
+            Assert.Single(action.Entity.Parents));
+    }
+
+    [Fact]
+    public void Resolve_ActionParentFallsBackToEmptyNamespace()
+    {
+        const string cedar =
+            """
+            action readOnly;
+
+            namespace NS {
+                action view in [Action::"readOnly", readOnly];
+            }
+            """;
+
+        ResolvedSchema resolved = SchemaDocument.UnmarshalCedar(cedar).Resolve();
+        ResolvedAction action = resolved.Actions[new EntityUid(new EntityType("NS::Action"), new CedarString("view"))];
+
+        Assert.Equal(
+            new EntityUid(new EntityType("Action"), new CedarString("readOnly")),
+            Assert.Single(action.Entity.Parents));
+    }
+
+    [Fact]
+    public void Resolve_UnqualifiedActionParentUndefinedEverywhereThrows()
+    {
+        const string cedar =
+            """
+            namespace NS {
+                action view in [Action::"missing"];
+            }
+            """;
+
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
+            () => SchemaDocument.UnmarshalCedar(cedar).Resolve());
+
+        Assert.Contains("undefined parent action", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("NS::Action", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Resolve_QualifiedForeignActionParentUsedAsWritten()
+    {
+        const string cedar =
+            """
+            namespace Other {
+                action edit;
+            }
+
+            namespace NS {
+                action view in [Other::Action::"edit"];
+            }
+            """;
+
+        ResolvedSchema resolved = SchemaDocument.UnmarshalCedar(cedar).Resolve();
+        ResolvedAction action = resolved.Actions[new EntityUid(new EntityType("NS::Action"), new CedarString("view"))];
+
+        Assert.Equal(
+            new EntityUid(new EntityType("Other::Action"), new CedarString("edit")),
+            Assert.Single(action.Entity.Parents));
+    }
+
+    [Fact]
+    public void Resolve_EmptyNamespaceActionTypedParent()
+    {
+        ResolvedSchema resolved = SchemaDocument.UnmarshalCedar(
+            "action global; action view in [Action::\"global\"];").Resolve();
+        ResolvedAction action = resolved.Actions[new EntityUid(new EntityType("Action"), new CedarString("view"))];
+
+        Assert.Equal(
+            new EntityUid(new EntityType("Action"), new CedarString("global")),
+            Assert.Single(action.Entity.Parents));
+    }
+
+    [Fact]
+    public void Resolve_JsonUnqualifiedActionParentPrefersCurrentNamespace()
+    {
+        const string json =
+            """
+            {
+              "NS": {
+                "entityTypes": {},
+                "actions": {
+                  "readOnly": {},
+                  "view": {
+                    "memberOf": [{ "type": "Action", "id": "readOnly" }]
+                  }
+                }
+              }
+            }
+            """;
+
+        ResolvedSchema resolved = SchemaDocument.UnmarshalJson(json).Resolve();
+        ResolvedAction action = resolved.Actions[new EntityUid(new EntityType("NS::Action"), new CedarString("view"))];
+
+        Assert.Equal(
+            new EntityUid(new EntityType("NS::Action"), new CedarString("readOnly")),
+            Assert.Single(action.Entity.Parents));
+    }
+
+    [Fact]
     public void Resolve_UndefinedParentThrows()
     {
         SchemaDocument document = SchemaDocument.UnmarshalCedar("action edit in [ghost];");

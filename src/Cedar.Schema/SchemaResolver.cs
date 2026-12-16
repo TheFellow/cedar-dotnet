@@ -33,6 +33,7 @@ public static class SchemaResolver
         private readonly HashSet<EntityType> _entityTypes = [];
         private readonly HashSet<EntityType> _enumTypes = [];
         private readonly Dictionary<string, SchemaType> _commonTypes = new(StringComparer.Ordinal);
+        private readonly HashSet<EntityUid> _declaredActions = [];
         private readonly Dictionary<EntityUid, ResolvedAction> _actions = [];
         private readonly Dictionary<EntityType, ResolvedEntity> _entities = [];
         private readonly Dictionary<EntityType, ResolvedEnum> _enums = [];
@@ -254,6 +255,12 @@ public static class SchemaResolver
             foreach ((Ident name, CommonTypeDecl commonType) in declaration.CommonTypes)
             {
                 _commonTypes[QualifyPath(namespaceName, name.Value)] = commonType.Type;
+            }
+
+            EntityType actionType = new(QualifyActionType(namespaceName));
+            foreach (string name in declaration.Actions.Keys)
+            {
+                _declaredActions.Add(new EntityUid(actionType, new CedarString(name)));
             }
         }
 
@@ -658,10 +665,32 @@ public static class SchemaResolver
             };
         }
 
-        private static EntityUid ResolveActionParentRef(string namespaceName, ParentRef parentRef)
+        /// <summary>
+        /// Resolves an action parent reference the way the Rust implementation does: a bare
+        /// reference (<c>view</c>) or one typed with the unqualified <c>Action</c> type refers to the
+        /// action in the current namespace if it is declared, otherwise to the action in the empty
+        /// namespace if that is declared. A qualified type (<c>NS::Action</c>) is used as written.
+        /// An undefined parent stays in the current namespace so membership validation reports it.
+        /// </summary>
+        private EntityUid ResolveActionParentRef(string namespaceName, ParentRef parentRef)
         {
-            EntityType parentType = parentRef.Type ?? new EntityType(QualifyActionType(namespaceName));
-            return new EntityUid(parentType, new CedarString(parentRef.Id));
+            CedarString id = new(parentRef.Id);
+            if (parentRef.Type is { } type && !string.Equals(type.Value, "Action", StringComparison.Ordinal))
+            {
+                return new EntityUid(type, id);
+            }
+
+            EntityUid uid = new(new EntityType(QualifyActionType(namespaceName)), id);
+            if (!string.IsNullOrEmpty(namespaceName) && !_declaredActions.Contains(uid))
+            {
+                EntityUid root = new(new EntityType("Action"), id);
+                if (_declaredActions.Contains(root))
+                {
+                    return root;
+                }
+            }
+
+            return uid;
         }
 
         private static string QualifyEntityType(string namespaceName, string name)
