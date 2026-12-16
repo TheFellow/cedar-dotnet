@@ -150,6 +150,21 @@ public sealed class EntityUidTests
     }
 
     [Fact]
+    public void ParseCedar_AcceptsUnderscoresInUnicodeEscape()
+    {
+        EntityUid result = EntityUid.ParseCedar("User::\"\\u{4_1}\"");
+
+        Assert.Equal(new EntityUid(new EntityType("User"), new CedarString("A")), result);
+    }
+
+    [Fact]
+    public void TryParseCedar_RejectsLeadingUnderscoreInUnicodeEscape()
+    {
+        Assert.False(EntityUid.TryParseCedar("User::\"\\u{_41}\"", out EntityUid? result));
+        Assert.Null(result);
+    }
+
+    [Fact]
     public void TryParseCedar_NamespacedType()
     {
         Assert.True(EntityUid.TryParseCedar("Namespace::Type::\"id\"", out EntityUid? result));

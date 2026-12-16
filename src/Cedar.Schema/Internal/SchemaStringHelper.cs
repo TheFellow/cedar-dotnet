@@ -84,6 +84,12 @@ internal static class SchemaStringHelper
 
         while (index < value.Length && value[index] != '}')
         {
+            if (value[index] == '_' && digits > 0)
+            {
+                index++;
+                continue;
+            }
+
             int hex = HexValue(value[index]);
             if (hex < 0)
             {

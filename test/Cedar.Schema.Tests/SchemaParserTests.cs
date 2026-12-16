@@ -12,6 +12,7 @@ public sealed class SchemaParserTests
         {
             { "\"\\u{0041}\"", "A" },
             { "\"\\u{1F600}\"", "😀" },
+            { "\"\\u{4_1}\"", "A" },
             { "\"\\0\"", "\0" },
             { "\"\\n\"", "\n" },
             { "\"\\t\"", "\t" },
@@ -32,7 +33,9 @@ public sealed class SchemaParserTests
             "\"\\u{}\"",
             "\"\\u{GGGG}\"",
             "\"\\u{D800}\"",
-            "\"\\u{110000}\""
+            "\"\\u{110000}\"",
+            "\"\\u{_41}\"",
+            "\"\\u{0_0_0_0_0_0_0}\""
         };
 
     public static TheoryData<string, string> DuplicateDeclarationCases =>
@@ -135,6 +138,15 @@ public sealed class SchemaParserTests
 
         EnumDecl enumDecl = Assert.Single(document.GlobalNamespace.Enums).Value;
         Assert.Equal(["admin", "user"], enumDecl.Values);
+    }
+
+    [Fact]
+    public void UnmarshalCedar_ParsesUnicodeEscapeUnderscoresInEnumValues()
+    {
+        SchemaDocument document = SchemaDocument.UnmarshalCedar("""entity User enum ["\u{1_F_6_0_0}", "\u{4_1}"];""");
+
+        EnumDecl enumDecl = Assert.Single(document.GlobalNamespace.Enums).Value;
+        Assert.Equal([char.ConvertFromUtf32(0x1F600), "A"], enumDecl.Values);
     }
 
     [Fact]

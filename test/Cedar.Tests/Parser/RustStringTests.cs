@@ -27,6 +27,26 @@ public sealed class RustStringTests
         Assert.Equal(char.ConvertFromUtf32(0x1F600), RustStringHelper.Unquote("\"\\u{1f600}\""));
     }
 
+    [Theory]
+    [InlineData("\"a\\u{4_1}b\"", "aAb")]
+    [InlineData("\"a\\u{1_0_F_F_F_F}b\"", "a\U0010FFFFb")]
+    [InlineData("\"a\\u{0_0_0_0_4_1}b\"", "aAb")]
+    [InlineData("\"a\\u{41__}b\"", "aAb")]
+    public void UnquoteAcceptsUnderscoresInUnicodeEscape(string input, string expected)
+    {
+        Assert.Equal(expected, RustStringHelper.Unquote(input));
+    }
+
+    [Theory]
+    [InlineData("\"a\\u{_41}b\"")]
+    [InlineData("\"a\\u{_}b\"")]
+    [InlineData("\"a\\u{0_0_0_0_0_0_0}b\"")]
+    [InlineData("\"a\\u{4_1b\"")]
+    public void UnquoteRejectsInvalidUnderscoresInUnicodeEscape(string input)
+    {
+        Assert.Throws<FormatException>(() => RustStringHelper.Unquote(input));
+    }
+
     [Fact]
     public void UnquoteRejectsMissingQuotes()
     {

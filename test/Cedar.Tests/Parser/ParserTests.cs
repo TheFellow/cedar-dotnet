@@ -823,6 +823,24 @@ public sealed class ParserTests
     }
 
     [Fact]
+    public void ParseLikeWithUnderscoresInUnicodeEscapePattern()
+    {
+        PolicyAst policy = ParseSingle("permit(principal, action, resource) when { principal.name like \"\\u{4_1}*\" };");
+
+        NodeLike node = Assert.IsType<NodeLike>(Assert.Single(policy.Conditions));
+        Assert.True(node.Pattern.Match(new CedarString("Abc")));
+    }
+
+    [Fact]
+    public void ParseLikeRejectsLeadingUnderscoreInUnicodeEscapePattern()
+    {
+        AggregateException ex = Assert.Throws<AggregateException>(() => ParseSingle("permit(principal, action, resource) when { principal.name like \"\\u{_41}*\" };"));
+
+        ParseException parse = Assert.IsType<ParseException>(Assert.Single(ex.InnerExceptions));
+        Assert.Contains("escape sequence", parse.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void ParseMostPositiveLong()
     {
         PolicyAst policy = ParseSingle("permit(principal, action, resource) when { 9223372036854775807 == -(-9223372036854775807) };");

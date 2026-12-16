@@ -3,6 +3,7 @@ using System.Linq;
 using System.Text;
 using Cedar.Core;
 using Cedar.Core.Internal.Parser;
+using Cedar.Core.Internal.Rust;
 using Xunit;
 
 namespace Cedar.Tests.Parser;
@@ -286,6 +287,19 @@ public sealed class TokenizerTests
     }
 
     [Theory]
+    [InlineData("\"okay\" \"\\u{_41}\"")]
+    [InlineData("\"okay\" \"\\u{0_0_0_0_0_0_0}\"")]
+    [InlineData("\"okay\" \"\\u{4_1\"")]
+    public void TokenizeRejectsInvalidUnderscoresInUnicodeEscape(string input)
+    {
+        ParseException ex = Assert.Throws<ParseException>(() => CedarTokenizer.Tokenize(Encoding.UTF8.GetBytes(input)));
+
+        Assert.Contains("escape sequence", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(1, ex.Position.Line);
+        Assert.Equal(8, ex.Position.Column);
+    }
+
+    [Theory]
     [InlineData("'")]
     [InlineData("/")]
     public void TokenizeRejectsUnknownSingleCharacters(string input)
@@ -327,6 +341,17 @@ public sealed class TokenizerTests
         Token[] tokens = CedarTokenizer.Tokenize(Encoding.UTF8.GetBytes("\"\\u{0}\\u{10fFfF}\"")).ToArray();
 
         Assert.Equal(TokenType.String, tokens[0].Type);
+    }
+
+    [Theory]
+    [InlineData("\"a\\u{4_1}b\"", "aAb")]
+    [InlineData("\"a\\u{1_0_F_F_F_F}b\"", "a\U0010FFFFb")]
+    public void TokenizeHandlesUnderscoresInUnicodeEscape(string input, string expected)
+    {
+        Token token = CedarTokenizer.Tokenize(Encoding.UTF8.GetBytes(input)).First();
+
+        Assert.Equal(TokenType.String, token.Type);
+        Assert.Equal(expected, RustStringHelper.Unquote(token.Text));
     }
 
     [Fact]

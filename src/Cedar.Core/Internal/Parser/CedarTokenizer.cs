@@ -335,6 +335,12 @@ internal ref struct CedarTokenizer
 
         while (!IsAtEnd && PeekByte() != (byte)'}')
         {
+            if (PeekByte() == (byte)'_' && digits > 0)
+            {
+                ConsumeByte();
+                continue;
+            }
+
             int hex = HexValue(PeekByte());
             if (hex < 0)
             {
