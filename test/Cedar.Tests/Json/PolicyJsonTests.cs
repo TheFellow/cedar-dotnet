@@ -200,18 +200,12 @@ public sealed class PolicyJsonTests
         Assert.Contains("principal is Admin in Group::\"admins\"", policy.MarshalCedar(), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void UnmarshalJson_ScopeIsWithoutEntityType_ThrowsJsonException()
+    [Theory]
+    [InlineData("""{"effect":"permit","principal":{"op":"is"},"action":{"op":"All"},"resource":{"op":"All"}}""")]
+    [InlineData("""{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"is","entity_type":""}}""")]
+    [InlineData("""{"effect":"permit","principal":{"op":"is","entity_type":null},"action":{"op":"All"},"resource":{"op":"All"}}""")]
+    public void UnmarshalJson_ScopeIsWithoutNonEmptyEntityType_ThrowsJsonException(string json)
     {
-        const string json = """
-            {
-              "effect": "permit",
-              "principal": { "op": "is" },
-              "action": { "op": "All" },
-              "resource": { "op": "All" }
-            }
-            """;
-
         JsonException exception = Assert.Throws<JsonException>(() => Policy.UnmarshalJson(json));
 
         Assert.Contains("must include 'entity_type'", exception.Message, StringComparison.Ordinal);
@@ -1152,6 +1146,14 @@ public sealed class PolicyJsonTests
         NodeIs node = Assert.IsType<NodeIs>(Assert.Single(policy.Ast.Conditions));
         Assert.IsType<NodeVariable>(node.Left);
         Assert.Equal("T", node.EntityType.Value);
+    }
+
+    [Theory]
+    [InlineData("""{ "is": { "left": { "Var": "principal" } } }""")]
+    [InlineData("""{ "is": { "left": { "Var": "principal" }, "entity_type": "" } }""")]
+    public void UnmarshalJson_IsExpressionWithoutNonEmptyEntityType_ThrowsJsonException(string bodyJson)
+    {
+        Assert.Throws<JsonException>(() => UnmarshalPolicyWithConditionBody(bodyJson));
     }
 
     [Fact]

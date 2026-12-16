@@ -286,7 +286,13 @@ internal static class NodeJsonModel
     {
         JsonObject payload = AsObject(node, "is");
         INode left = ToAst(ReadRequiredProperty(payload, "left"));
-        CedarPath entityType = new(ReadRequiredString(payload, "entity_type"));
+        string entityTypeName = ReadRequiredString(payload, "entity_type");
+        if (entityTypeName.Length == 0)
+        {
+            throw new JsonException("Node 'is' must include a non-empty 'entity_type'.");
+        }
+
+        CedarPath entityType = new(entityTypeName);
 
         if (payload.TryGetPropertyValue("in", out JsonNode? inNode) && inNode is not null)
         {
