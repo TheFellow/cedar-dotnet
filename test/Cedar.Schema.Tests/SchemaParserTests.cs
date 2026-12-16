@@ -585,6 +585,15 @@ public sealed class SchemaParserTests
         Assert.Contains("expected ',' or ']'", exception.InnerExceptions[0].Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void UnmarshalCedar_EmptyEnum_ReportsError()
+    {
+        AggregateException exception = Assert.Throws<AggregateException>(() =>
+            SchemaDocument.UnmarshalCedar("entity Foo enum [];"));
+
+        Assert.Contains("enum must have at least one value", exception.InnerExceptions[0].Message, StringComparison.Ordinal);
+    }
+
     // --- Ported from Go parser_error_test.go: duplicate attribute in record ---
 
     [Fact]

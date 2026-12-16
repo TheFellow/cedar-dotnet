@@ -219,8 +219,18 @@ internal static class SchemaJsonConverter
         Dictionary<Ident, EnumDecl> enums = [];
         foreach (KeyValuePair<string, JsonEntityTypeModel> pair in model.EntityTypes)
         {
-            if (pair.Value.Enum is { Count: > 0 })
+            if (pair.Value.Enum is not null)
             {
+                if (pair.Value.Enum.Count == 0)
+                {
+                    throw new JsonException($"entity type \"{pair.Key}\": enum must have at least one value");
+                }
+
+                if (pair.Value.MemberOfTypes is not null || pair.Value.Shape is not null || pair.Value.Tags is not null)
+                {
+                    throw new JsonException($"entity type \"{pair.Key}\": an enum cannot have \"memberOfTypes\", \"shape\", or \"tags\"");
+                }
+
                 enums.Add(new Ident(pair.Key), new EnumDecl
                 {
                     Annotations = FromJsonAnnotations(pair.Value.Annotations),
@@ -530,6 +540,64 @@ internal static class SchemaJsonConverter
         }
     }
 
+    private sealed class EnumValuesConverter : JsonConverter<List<string>>
+    {
+        public EnumValuesConverter()
+        {
+        }
+
+        public override bool HandleNull => true;
+
+        public override List<string> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.Null)
+            {
+                throw new JsonException("enum must not be null");
+            }
+
+            if (reader.TokenType != JsonTokenType.StartArray)
+            {
+                throw new JsonException("enum must be an array");
+            }
+
+            List<string> values = [];
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndArray)
+                {
+                    return values;
+                }
+
+                if (reader.TokenType == JsonTokenType.Null)
+                {
+                    throw new JsonException("enum values must not be null");
+                }
+
+                if (reader.TokenType != JsonTokenType.String)
+                {
+                    throw new JsonException("enum values must be strings");
+                }
+
+                values.Add(reader.GetString()!);
+            }
+
+            throw new JsonException("Unexpected end of JSON.");
+        }
+
+        public override void Write(Utf8JsonWriter writer, List<string> value, JsonSerializerOptions options)
+        {
+            ArgumentNullException.ThrowIfNull(value);
+
+            writer.WriteStartArray();
+            for (int index = 0; index < value.Count; index++)
+            {
+                writer.WriteStringValue(value[index]);
+            }
+
+            writer.WriteEndArray();
+        }
+    }
+
     private class JsonNamespaceModel
     {
         [JsonPropertyName("entityTypes")]
@@ -560,6 +628,7 @@ internal static class SchemaJsonConverter
         public SortedDictionary<string, string>? Annotations { get; set; }
 
         [JsonPropertyName("enum")]
+        [JsonConverter(typeof(EnumValuesConverter))]
         public List<string>? Enum { get; set; }
     }
 

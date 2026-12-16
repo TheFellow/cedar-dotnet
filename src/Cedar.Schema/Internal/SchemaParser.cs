@@ -232,6 +232,11 @@ internal static class SchemaParser
                 }
             }
 
+            if (values.Count == 0)
+            {
+                throw _state.Error("enum must have at least one value");
+            }
+
             _state.Expect(SchemaTokenType.RightBracket, "expected ']'");
             _state.Expect(SchemaTokenType.Semicolon, "expected ';'");
 

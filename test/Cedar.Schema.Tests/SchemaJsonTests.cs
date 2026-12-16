@@ -87,6 +87,35 @@ public sealed class SchemaJsonTests
     }
 
     [Fact]
+    public void UnmarshalJson_EnumWithAnnotations_Accepted()
+    {
+        const string json = """{"":{"entityTypes":{"A":{"enum":["x",""],"annotations":{"k":"v"}}},"actions":{}}}""";
+
+        SchemaDocument document = SchemaDocument.UnmarshalJson(json);
+        EnumDecl enumDeclaration = document.GlobalNamespace.Enums[new Ident("A")];
+
+        Assert.Equal(["x", ""], enumDeclaration.Values);
+        Assert.Equal([new SchemaAnnotation(new Ident("k"), "v")], enumDeclaration.Annotations);
+        Assert.DoesNotContain(new Ident("A"), document.GlobalNamespace.Entities.Keys);
+    }
+
+    [Theory]
+    [InlineData("{\"enum\":[]}")]
+    [InlineData("{\"enum\":null}")]
+    [InlineData("{\"enum\":[null]}")]
+    [InlineData("{\"enum\":[\"x\",null]}")]
+    [InlineData("{\"enum\":[1]}")]
+    [InlineData("{\"enum\":[\"x\"],\"memberOfTypes\":[]}")]
+    [InlineData("{\"enum\":[\"x\"],\"shape\":{\"type\":\"Record\",\"attributes\":{}}}")]
+    [InlineData("{\"enum\":[\"x\"],\"tags\":{\"type\":\"String\"}}")]
+    public void UnmarshalJson_InvalidEnum_Throws(string entityType)
+    {
+        string json = "{\"\":{\"entityTypes\":{\"A\":" + entityType + "},\"actions\":{}}}";
+
+        Assert.Throws<JsonException>(() => SchemaDocument.UnmarshalJson(json));
+    }
+
+    [Fact]
     public void MarshalJson_SerializesEntityTagsAsTags()
     {
         SchemaDocument document = SchemaDocument.UnmarshalCedar("""entity Photo tags String;""");
