@@ -64,7 +64,13 @@ internal static class SchemaJsonConverter
 
     private static JsonNamespaceModel ToJsonNamespace(NamespaceDecl declaration)
     {
-        JsonNamespaceModel model = new();
+        SortedDictionary<string, JsonEntityTypeModel> entityTypes = new(StringComparer.Ordinal);
+        SortedDictionary<string, JsonActionModel> actions = new(StringComparer.Ordinal);
+        JsonNamespaceModel model = new()
+        {
+            EntityTypes = entityTypes,
+            Actions = actions
+        };
 
         if (declaration.Annotations.Count > 0)
         {
@@ -123,7 +129,7 @@ internal static class SchemaJsonConverter
                 jsonEntity.Tags = ToJsonType(entity.Tags);
             }
 
-            model.EntityTypes.Add(name.Value, jsonEntity);
+            entityTypes.Add(name.Value, jsonEntity);
         }
 
         foreach (Ident name in SortedIdents(declaration.Enums.Keys))
@@ -139,7 +145,7 @@ internal static class SchemaJsonConverter
                 jsonEnum.Annotations = ToJsonAnnotations(enumDecl.Annotations);
             }
 
-            model.EntityTypes.Add(name.Value, jsonEnum);
+            entityTypes.Add(name.Value, jsonEnum);
         }
 
         List<string> actionNames = new(declaration.Actions.Keys);
@@ -171,15 +177,22 @@ internal static class SchemaJsonConverter
 
             if (action.AppliesTo is not null)
             {
-                JsonAppliesToModel appliesTo = new();
+                // Rust Cedar requires both lists, so write them even when empty.
+                List<string> principalTypes = [];
+                List<string> resourceTypes = [];
+                JsonAppliesToModel appliesTo = new()
+                {
+                    PrincipalTypes = principalTypes,
+                    ResourceTypes = resourceTypes
+                };
                 for (int entityIndex = 0; entityIndex < action.AppliesTo.Principals.Count; entityIndex++)
                 {
-                    appliesTo.PrincipalTypes.Add(action.AppliesTo.Principals[entityIndex].Value);
+                    principalTypes.Add(action.AppliesTo.Principals[entityIndex].Value);
                 }
 
                 for (int entityIndex = 0; entityIndex < action.AppliesTo.Resources.Count; entityIndex++)
                 {
-                    appliesTo.ResourceTypes.Add(action.AppliesTo.Resources[entityIndex].Value);
+                    resourceTypes.Add(action.AppliesTo.Resources[entityIndex].Value);
                 }
 
                 if (action.AppliesTo.ContextRecord is { Attributes.Count: > 0 })
@@ -194,7 +207,7 @@ internal static class SchemaJsonConverter
                 jsonAction.AppliesTo = appliesTo;
             }
 
-            model.Actions.Add(name, jsonAction);
+            actions.Add(name, jsonAction);
         }
 
         return model;
@@ -202,6 +215,17 @@ internal static class SchemaJsonConverter
 
     private static NamespaceDecl FromJsonNamespace(string namespaceName, JsonNamespaceModel model)
     {
+        // As in Rust Cedar, "entityTypes" and "actions" are required.
+        if (model is null)
+        {
+            throw new JsonException($"namespace \"{namespaceName}\": \"entityTypes\" is missing or null");
+        }
+
+        SortedDictionary<string, JsonEntityTypeModel> entityTypes = model.EntityTypes
+            ?? throw new JsonException($"namespace \"{namespaceName}\": \"entityTypes\" is missing or null");
+        SortedDictionary<string, JsonActionModel> jsonActions = model.Actions
+            ?? throw new JsonException($"namespace \"{namespaceName}\": \"actions\" is missing or null");
+
         Dictionary<Ident, CommonTypeDecl> commonTypes = [];
         if (model.CommonTypes is not null)
         {
@@ -217,7 +241,7 @@ internal static class SchemaJsonConverter
 
         Dictionary<Ident, EntityDecl> entities = [];
         Dictionary<Ident, EnumDecl> enums = [];
-        foreach (KeyValuePair<string, JsonEntityTypeModel> pair in model.EntityTypes)
+        foreach (KeyValuePair<string, JsonEntityTypeModel> pair in entityTypes)
         {
             if (pair.Value.Enum is not null)
             {
@@ -248,17 +272,32 @@ internal static class SchemaJsonConverter
                 }
             }
 
+            RecordType? shape = null;
+            if (pair.Value.Shape is not null)
+            {
+                try
+                {
+                    CheckTypeMembers(pair.Value.Shape);
+                }
+                catch (JsonException exception)
+                {
+                    throw new JsonException($"entity \"{pair.Key}\" shape: {exception.Message}", exception);
+                }
+
+                shape = FromJsonRecordType($"{namespaceName}:entity {pair.Key} shape", pair.Value.Shape);
+            }
+
             entities.Add(new Ident(pair.Key), new EntityDecl
             {
                 Annotations = FromJsonAnnotations(pair.Value.Annotations),
                 ParentTypes = parentTypes,
-                Shape = pair.Value.Shape is null ? null : FromJsonRecordType($"{namespaceName}:entity {pair.Key} shape", pair.Value.Shape),
+                Shape = shape,
                 Tags = pair.Value.Tags is null ? null : FromJsonType(pair.Value.Tags)
             });
         }
 
         Dictionary<string, ActionDecl> actions = new(StringComparer.Ordinal);
-        foreach (KeyValuePair<string, JsonActionModel> pair in model.Actions)
+        foreach (KeyValuePair<string, JsonActionModel> pair in jsonActions)
         {
             List<ParentRef> parents = [];
             if (pair.Value.MemberOf is not null)
@@ -273,16 +312,26 @@ internal static class SchemaJsonConverter
             AppliesToDecl? appliesTo = null;
             if (pair.Value.AppliesTo is not null)
             {
+                // Rust Cedar requires "principalTypes" and "resourceTypes", but they may be
+                // missing or null here, because cedar-go previously wrote empty ones as null.
                 List<EntityType> principals = [];
-                for (int index = 0; index < pair.Value.AppliesTo.PrincipalTypes.Count; index++)
+                List<string>? principalTypes = pair.Value.AppliesTo.PrincipalTypes;
+                if (principalTypes is not null)
                 {
-                    principals.Add(new EntityType(pair.Value.AppliesTo.PrincipalTypes[index]));
+                    for (int index = 0; index < principalTypes.Count; index++)
+                    {
+                        principals.Add(new EntityType(principalTypes[index]));
+                    }
                 }
 
                 List<EntityType> resources = [];
-                for (int index = 0; index < pair.Value.AppliesTo.ResourceTypes.Count; index++)
+                List<string>? resourceTypes = pair.Value.AppliesTo.ResourceTypes;
+                if (resourceTypes is not null)
                 {
-                    resources.Add(new EntityType(pair.Value.AppliesTo.ResourceTypes[index]));
+                    for (int index = 0; index < resourceTypes.Count; index++)
+                    {
+                        resources.Add(new EntityType(resourceTypes[index]));
+                    }
                 }
 
                 SchemaType? contextType = pair.Value.AppliesTo.Context is null
@@ -380,18 +429,38 @@ internal static class SchemaJsonConverter
 
     private static SchemaType FromJsonType(JsonTypeModel model)
     {
-        return model.Type switch
+        string type = CheckTypeMembers(model);
+        return type switch
         {
             "String" => new StringType(),
             "Long" => new LongType(),
             "Boolean" => new BoolType(),
-            "Extension" => new ExtensionType(new Ident(model.Name ?? throw new JsonException("Extension type missing name."))),
+            "Extension" => new ExtensionType(new Ident(model.Name!)),
             "Set" => new SetType(FromJsonType(model.Element ?? throw new JsonException("Set type missing element."))),
             "Record" => FromJsonRecordType("record", model),
-            "Entity" => new EntityTypeRef(new EntityType(model.Name ?? throw new JsonException("Entity type missing name."))),
-            "EntityOrCommon" => new TypeRef(model.Name ?? throw new JsonException("EntityOrCommon type missing name.")),
-            _ => new TypeRef(model.Type)
+            "Entity" => new EntityTypeRef(new EntityType(model.Name!)),
+            "EntityOrCommon" => new TypeRef(model.Name!),
+            _ => new TypeRef(type)
         };
+    }
+
+    // CheckTypeMembers checks a type's members as Rust Cedar does: "type" is
+    // required, and an Entity, Extension, or EntityOrCommon type must have a
+    // non-empty "name". (Upstream 6aa2631 adds the wrong-kind member rejection here.)
+    private static string CheckTypeMembers(JsonTypeModel model)
+    {
+        string? type = model.Type;
+        if (string.IsNullOrEmpty(type))
+        {
+            throw new JsonException("missing \"type\"");
+        }
+
+        if (type is "Entity" or "Extension" or "EntityOrCommon" && string.IsNullOrEmpty(model.Name))
+        {
+            throw new JsonException($"type \"{type}\" requires \"name\"");
+        }
+
+        return type;
     }
 
     private static RecordType FromJsonRecordType(string context, JsonTypeModel model)
@@ -601,10 +670,10 @@ internal static class SchemaJsonConverter
     private class JsonNamespaceModel
     {
         [JsonPropertyName("entityTypes")]
-        public SortedDictionary<string, JsonEntityTypeModel> EntityTypes { get; set; } = new(StringComparer.Ordinal);
+        public SortedDictionary<string, JsonEntityTypeModel>? EntityTypes { get; set; }
 
         [JsonPropertyName("actions")]
-        public SortedDictionary<string, JsonActionModel> Actions { get; set; } = new(StringComparer.Ordinal);
+        public SortedDictionary<string, JsonActionModel>? Actions { get; set; }
 
         [JsonPropertyName("commonTypes")]
         public SortedDictionary<string, JsonCommonTypeModel>? CommonTypes { get; set; }
@@ -656,10 +725,10 @@ internal static class SchemaJsonConverter
     private class JsonAppliesToModel
     {
         [JsonPropertyName("principalTypes")]
-        public List<string> PrincipalTypes { get; set; } = [];
+        public List<string>? PrincipalTypes { get; set; }
 
         [JsonPropertyName("resourceTypes")]
-        public List<string> ResourceTypes { get; set; } = [];
+        public List<string>? ResourceTypes { get; set; }
 
         [JsonPropertyName("context")]
         public JsonTypeModel? Context { get; set; }
@@ -668,7 +737,7 @@ internal static class SchemaJsonConverter
     private class JsonTypeModel
     {
         [JsonPropertyName("type")]
-        public string Type { get; set; } = string.Empty;
+        public string? Type { get; set; }
 
         [JsonPropertyName("element")]
         public JsonTypeModel? Element { get; set; }

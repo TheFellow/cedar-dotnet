@@ -526,4 +526,79 @@ public sealed class SchemaJsonTests
 
         SchemaAssert.JsonEqual(json, roundTrip);
     }
+
+    [Theory]
+    [InlineData("{\"\":{\"actions\":{}}}")]
+    [InlineData("{\"\":{\"entityTypes\":null,\"actions\":{}}}")]
+    [InlineData("{\"\":{\"entityTypes\":{}}}")]
+    [InlineData("{\"\":{\"entityTypes\":{},\"actions\":null}}")]
+    [InlineData("{\"NS\":{\"entityTypes\":{}}}")]
+    [InlineData("{\"NS\":{\"actions\":{}}}")]
+    [InlineData("{\"NS\":null}")]
+    public void UnmarshalJson_NamespaceMissingRequiredMembers_Throws(string json)
+    {
+        Assert.Throws<JsonException>(() => SchemaDocument.UnmarshalJson(json));
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"type\":null}")]
+    [InlineData("{\"type\":\"\"}")]
+    [InlineData("{\"type\":\"Entity\"}")]
+    [InlineData("{\"type\":\"Extension\"}")]
+    [InlineData("{\"type\":\"EntityOrCommon\"}")]
+    [InlineData("{\"type\":\"Entity\",\"name\":\"\"}")]
+    [InlineData("{\"type\":\"Extension\",\"name\":null}")]
+    [InlineData("{\"type\":\"Record\",\"attributes\":{\"a\":{}}}")]
+    [InlineData("{\"type\":\"Set\",\"element\":{}}")]
+    public void UnmarshalJson_TypeMissingRequiredMembers_Throws(string type)
+    {
+        string json = "{\"\":{\"entityTypes\":{},\"actions\":{},\"commonTypes\":{\"T\":" + type + "}}}";
+
+        Assert.Throws<JsonException>(() => SchemaDocument.UnmarshalJson(json));
+    }
+
+    [Fact]
+    public void UnmarshalJson_EntityShapeMissingType_Throws()
+    {
+        const string json = "{\"\":{\"entityTypes\":{\"A\":{\"shape\":{\"attributes\":{}}}},\"actions\":{}}}";
+
+        Assert.Throws<JsonException>(() => SchemaDocument.UnmarshalJson(json));
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"principalTypes\":null,\"resourceTypes\":null}")]
+    public void UnmarshalJson_AppliesToMissingOrNullTypeLists_Accepted(string appliesTo)
+    {
+        string json = "{\"\":{\"entityTypes\":{},\"actions\":{\"view\":{\"appliesTo\":" + appliesTo + "}}}}";
+
+        SchemaDocument document = SchemaDocument.UnmarshalJson(json);
+        AppliesToDecl? result = document.GlobalNamespace.Actions["view"].AppliesTo;
+
+        Assert.NotNull(result);
+        Assert.Empty(result!.Principals);
+        Assert.Empty(result.Resources);
+    }
+
+    [Fact]
+    public void MarshalJson_EmptyAppliesTo_WritesEmptyLists()
+    {
+        const string json = "{\"\":{\"entityTypes\":{},\"actions\":{\"view\":{\"appliesTo\":{}}}}}";
+        const string expected = "{\"\":{\"entityTypes\":{},\"actions\":{\"view\":{\"appliesTo\":{\"principalTypes\":[],\"resourceTypes\":[]}}}}}";
+
+        string actual = SchemaDocument.UnmarshalJson(json).MarshalJson();
+
+        SchemaAssert.JsonEqual(expected, actual);
+    }
+
+    [Fact]
+    public void MarshalJson_NamespaceWritesRequiredEmptyCollections()
+    {
+        string actionJson = SchemaDocument.UnmarshalCedar("action view;").MarshalJson();
+        string entityJson = SchemaDocument.UnmarshalCedar("namespace NS { entity A; }").MarshalJson();
+
+        SchemaAssert.JsonEqual("{\"\":{\"entityTypes\":{},\"actions\":{\"view\":{}}}}", actionJson);
+        SchemaAssert.JsonEqual("{\"NS\":{\"entityTypes\":{\"A\":{}},\"actions\":{}}}", entityJson);
+    }
 }
