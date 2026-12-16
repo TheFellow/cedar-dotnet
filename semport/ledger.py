@@ -8,6 +8,8 @@ The `shortsha` field is always stored as a git *short* hash (7 characters, as fr
 `git rev-parse --short`), even if a longer SHA is provided on input.
 """
 
+from __future__ import annotations
+
 import sys
 from datetime import datetime
 from pathlib import Path

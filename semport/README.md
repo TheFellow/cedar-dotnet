@@ -29,8 +29,19 @@ The semport workflow (see `semport/semport.dot`) processes commits **one at a ti
 
 Processing one commit at a time ensures semantic dependencies are preserved and allows incremental validation.
 
+Run `attractor --validate semport/semport.dot` to check the graph. Run the
+pipeline from a dedicated checkout with a clean working tree and index and a
+configured push upstream. The pipeline pushes each completed disposition before
+moving to the next upstream commit.
+
+The validation stage builds the solution and runs the four unit-test suites.
+If a repair still fails validation, the pipeline discards the port edits,
+checks that the restored solution builds, and records the failed attempt under
+`semport/wedged/`. A failed scope check or tool error stops the run. Attractor
+keeps the tool logs under `.ai/attractor-logs/` by default.
+
 ## Commit Disposition
 
 - **new**: we have not yet analyzed this commit for porting
 - **implemented**: we analyzed this commit and made corresponding changes to our C# codebase
-- **acknowledged**: we analyzed this commit but determined no porting was necessary (e.g., Go-specific, docs only, CI/tooling, or not applicable)
+- **acknowledged**: we recorded a deliberate skip or deferred the port after a failed repair
