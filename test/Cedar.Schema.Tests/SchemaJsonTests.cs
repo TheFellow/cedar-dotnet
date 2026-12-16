@@ -613,6 +613,36 @@ public sealed class SchemaJsonTests
         Assert.Equal("entity \"Foo\" shape: type \"Record\" cannot have \"name\"", exception.Message);
     }
 
+    [Fact]
+    public void UnmarshalJson_EmptyNamespaceAnnotations_Throws()
+    {
+        const string json = """{"":{"entityTypes":{},"actions":{},"annotations":{"doc":"x"}}}""";
+
+        JsonException exception = Assert.Throws<JsonException>(() => SchemaDocument.UnmarshalJson(json));
+
+        Assert.Equal("annotations are not allowed on the empty namespace", exception.Message);
+    }
+
+    [Fact]
+    public void UnmarshalJson_EmptyNamespaceEmptyAnnotations_Accepted()
+    {
+        const string json = """{"":{"entityTypes":{},"actions":{},"annotations":{}}}""";
+
+        SchemaDocument document = SchemaDocument.UnmarshalJson(json);
+
+        Assert.Empty(document.GlobalNamespace.Annotations);
+    }
+
+    [Fact]
+    public void UnmarshalJson_NamedNamespaceAnnotations_Preserved()
+    {
+        const string json = """{"NS":{"entityTypes":{},"actions":{},"annotations":{"doc":"x"}}}""";
+
+        SchemaDocument document = SchemaDocument.UnmarshalJson(json);
+
+        Assert.Equal([new SchemaAnnotation(new Ident("doc"), "x")], document.Namespaces["NS"].Annotations);
+    }
+
     [Theory]
     [InlineData("{}")]
     [InlineData("{\"principalTypes\":null,\"resourceTypes\":null}")]

@@ -47,6 +47,11 @@ internal static class SchemaJsonConverter
             NamespaceDecl declaration = FromJsonNamespace(pair.Key, pair.Value);
             if (pair.Key.Length == 0)
             {
+                if (declaration.Annotations.Count > 0)
+                {
+                    throw new JsonException("annotations are not allowed on the empty namespace");
+                }
+
                 globalNamespace = declaration;
             }
             else
