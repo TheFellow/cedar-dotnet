@@ -127,13 +127,11 @@ internal sealed record ScopeJsonModel
     }
 }
 
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+[JsonConverter(typeof(EntityUidJsonModelConverter))]
 internal sealed record EntityUidJsonModel
 {
-    [JsonPropertyName("type")]
     public required string Type { get; init; }
 
-    [JsonPropertyName("id")]
     public required string Id { get; init; }
 
     internal static EntityUidJsonModel FromEntity(EntityUid entity)
@@ -150,5 +148,22 @@ internal sealed record EntityUidJsonModel
     internal EntityUid ToEntity()
     {
         return new EntityUid(new EntityType(Type), new CedarString(Id));
+    }
+}
+
+internal sealed class EntityUidJsonModelConverter : JsonConverter<EntityUidJsonModel>
+{
+    public override EntityUidJsonModel Read(
+        ref Utf8JsonReader reader,
+        Type typeToConvert,
+        JsonSerializerOptions options)
+    {
+        using JsonDocument document = JsonDocument.ParseValue(ref reader);
+        return EntityUidJsonModel.FromEntity(EntityUidJsonConverter.ReadElement(document.RootElement));
+    }
+
+    public override void Write(Utf8JsonWriter writer, EntityUidJsonModel value, JsonSerializerOptions options)
+    {
+        EntityUidJsonConverter.WriteImplicit(writer, value.ToEntity());
     }
 }

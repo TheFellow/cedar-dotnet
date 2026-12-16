@@ -217,6 +217,169 @@ public sealed class PolicyJsonTests
         Assert.Contains("must include 'entity_type'", exception.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("""{ "type": "Type", "id": "id" }""")]
+    [InlineData("""{ "__entity": { "type": "Type", "id": "id" } }""")]
+    [InlineData("""{ "type": "Type", "id": "id", "floob": "blah" }""")]
+    [InlineData("""{ "__entity": { "type": "Type", "id": "id", "floob": "blah" } }""")]
+    public void UnmarshalJson_PrincipalScopeEq_AcceptsImplicitAndExplicitEntityUidForms(string entityJson)
+    {
+        string json = $$"""
+            {
+              "effect": "permit",
+              "principal": { "op": "==", "entity": {{entityJson}} },
+              "action": { "op": "All" },
+              "resource": { "op": "All" }
+            }
+            """;
+
+        Policy policy = Policy.UnmarshalJson(json);
+
+        ScopeEq scope = Assert.IsType<ScopeEq>(policy.Ast.PrincipalScope);
+        Assert.Equal(new EntityUid(new EntityType("Type"), new CedarString("id")), scope.Entity);
+    }
+
+    [Fact]
+    public void UnmarshalJson_ActionScopeInSet_AcceptsExplicitEntityUidForm()
+    {
+        const string json = """
+            {
+              "effect": "permit",
+              "principal": { "op": "All" },
+              "action": {
+                "op": "in",
+                "entities": [
+                  { "__entity": { "type": "Action", "id": "read" } },
+                  { "type": "Action", "id": "write" }
+                ]
+              },
+              "resource": { "op": "All" }
+            }
+            """;
+
+        Policy policy = Policy.UnmarshalJson(json);
+
+        Assert.Contains("action in [Action::\"read\", Action::\"write\"]", policy.MarshalCedar(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnmarshalJson_ResourceScopeIsIn_AcceptsExplicitEntityUidForm()
+    {
+        const string json = """
+            {
+              "effect": "permit",
+              "principal": { "op": "All" },
+              "action": { "op": "All" },
+              "resource": {
+                "op": "is",
+                "entity_type": "Doc",
+                "in": { "__entity": { "type": "Folder", "id": "f" } }
+              }
+            }
+            """;
+
+        Policy policy = Policy.UnmarshalJson(json);
+
+        Assert.Contains("resource is Doc in Folder::\"f\"", policy.MarshalCedar(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnmarshalJson_PrincipalScopeIn_AcceptsExplicitEntityUidForm()
+    {
+        const string json = """
+            {
+              "effect": "permit",
+              "principal": {
+                "op": "in",
+                "entity": { "__entity": { "type": "Group", "id": "admins" } }
+              },
+              "action": { "op": "All" },
+              "resource": { "op": "All" }
+            }
+            """;
+
+        Policy policy = Policy.UnmarshalJson(json);
+
+        ScopeIn scope = Assert.IsType<ScopeIn>(policy.Ast.PrincipalScope);
+        Assert.Equal(new EntityUid(new EntityType("Group"), new CedarString("admins")), scope.Entity);
+    }
+
+    [Theory]
+    [InlineData("\"floob\"")]
+    [InlineData("{}")]
+    [InlineData("""{ "__entity": "wrong type" }""")]
+    [InlineData("""{ "type": 123, "id": "123" }""")]
+    [InlineData("""{ "type": "Type", "id": 123 }""")]
+    [InlineData("""{ "type": "Type" }""")]
+    [InlineData("""{ "id": "id" }""")]
+    public void UnmarshalJson_PrincipalScopeEq_InvalidEntityUidThrowsJsonException(string entityJson)
+    {
+        string json = $$"""
+            {
+              "effect": "permit",
+              "principal": { "op": "==", "entity": {{entityJson}} },
+              "action": { "op": "All" },
+              "resource": { "op": "All" }
+            }
+            """;
+
+        Assert.Throws<JsonException>(() => Policy.UnmarshalJson(json));
+    }
+
+    [Fact]
+    public void MarshalJson_ScopeEntityUidStaysImplicitAndRoundTrips()
+    {
+        const string input = """
+            {
+              "effect": "permit",
+              "principal": { "op": "==", "entity": { "type": "NS::Type", "id": "a\"b\\c" } },
+              "action": { "op": "All" },
+              "resource": { "op": "All" }
+            }
+            """;
+        Policy policy = Policy.UnmarshalJson(input);
+
+        string json = policy.MarshalJson();
+        Policy roundTripped = Policy.UnmarshalJson(json);
+
+        Assert.Contains("\"entity\":{\"type\":\"NS::Type\",\"id\":\"a\\\"b\\\\c\"}", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("__entity", json, StringComparison.Ordinal);
+        Assert.Equal(json, roundTripped.MarshalJson());
+        Assert.Equal(policy.Ast.PrincipalScope, roundTripped.Ast.PrincipalScope);
+    }
+
+    [Fact]
+    public void UnmarshalJson_PrincipalScopeEqWithNullEntityThrowsJsonException()
+    {
+        const string json = """
+            {
+              "effect": "permit",
+              "principal": { "op": "==", "entity": null },
+              "action": { "op": "All" },
+              "resource": { "op": "All" }
+            }
+            """;
+
+        JsonException exception = Assert.Throws<JsonException>(() => Policy.UnmarshalJson(json));
+
+        Assert.Contains("Scope with op '==' must include 'entity'.", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnmarshalJson_UnknownTopLevelScopeKeyThrowsJsonException()
+    {
+        const string json = """
+            {
+              "effect": "permit",
+              "principal": { "op": "All", "floob": 1 },
+              "action": { "op": "All" },
+              "resource": { "op": "All" }
+            }
+            """;
+
+        Assert.Throws<JsonException>(() => Policy.UnmarshalJson(json));
+    }
+
     [Fact]
     public void UnmarshalJson_UnknownExtensionFunction_ThrowsJsonException()
     {
