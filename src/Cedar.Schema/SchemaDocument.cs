@@ -16,6 +16,13 @@ public sealed record SchemaDocument
         return SchemaParser.Parse(cedarText, filename);
     }
 
+    /// <summary>
+    /// Parses a schema in the JSON format.
+    /// </summary>
+    /// <remarks>
+    /// Unknown members are rejected. Unlike Rust Cedar, <see langword="null"/> is generally
+    /// accepted for members and treated as a missing member or the default value.
+    /// </remarks>
     public static SchemaDocument UnmarshalJson(string json)
     {
         ArgumentNullException.ThrowIfNull(json);

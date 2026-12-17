@@ -573,6 +573,9 @@ internal static class SchemaJsonConverter
         return new JsonSerializerOptions
         {
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+            // Reject unknown members at every level, as Rust Cedar does. Unlike Rust Cedar,
+            // null members remain accepted and are treated as missing or as the default value.
+            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
             Converters = { new OrdinalSortedDictionaryConverterFactory() }
         };
     }

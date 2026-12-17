@@ -678,4 +678,27 @@ public sealed class SchemaJsonTests
         SchemaAssert.JsonEqual("{\"\":{\"entityTypes\":{},\"actions\":{\"view\":{}}}}", actionJson);
         SchemaAssert.JsonEqual("{\"NS\":{\"entityTypes\":{\"A\":{}},\"actions\":{}}}", entityJson);
     }
+
+    [Theory]
+    [InlineData("{\"\":{\"entityTypes\":{},\"actions\":{},\"x\":1}}")]
+    [InlineData("{\"\":{\"entityTypes\":{\"A\":{\"x\":1}},\"actions\":{}}}")]
+    [InlineData("{\"\":{\"entityTypes\":{},\"actions\":{\"a\":{\"x\":1}}}}")]
+    [InlineData("{\"\":{\"entityTypes\":{},\"actions\":{\"a\":{\"memberOf\":[{\"id\":\"b\",\"x\":1}]},\"b\":{}}}}")]
+    [InlineData("{\"\":{\"entityTypes\":{},\"actions\":{\"a\":{\"appliesTo\":{\"principalTypes\":[],\"resourceTypes\":[],\"x\":1}}}}}")]
+    [InlineData("{\"\":{\"entityTypes\":{\"A\":{\"tags\":{\"type\":\"String\",\"x\":1}}},\"actions\":{}}}")]
+    [InlineData("{\"\":{\"entityTypes\":{\"A\":{\"shape\":{\"type\":\"Record\",\"attributes\":{\"f\":{\"type\":\"String\",\"x\":1}}}}},\"actions\":{}}}")]
+    [InlineData("{\"\":{\"entityTypes\":{},\"actions\":{},\"commonTypes\":{\"T\":{\"type\":\"String\",\"required\":false}}}}")]
+    [InlineData("{\"\":{\"entityTypes\":{\"A\":{\"tags\":{\"type\":\"Set\",\"element\":{\"type\":\"String\",\"annotations\":{}}}}},\"actions\":{}}}")]
+    public void UnmarshalJson_UnknownMember_Throws(string json)
+    {
+        Assert.Throws<JsonException>(() => SchemaDocument.UnmarshalJson(json));
+    }
+
+    [Fact]
+    public void UnmarshalJson_MiscasedMember_Throws()
+    {
+        const string json = """{"":{"entityTypes":{},"EntityTypes":{"A":{}},"actions":{}}}""";
+
+        Assert.Throws<JsonException>(() => SchemaDocument.UnmarshalJson(json));
+    }
 }
