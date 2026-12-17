@@ -448,6 +448,67 @@ public sealed class PolicyJsonTests
     }
 
     [Theory]
+    [InlineData("expressionWithNoMembers", """{}""")]
+    [InlineData("expressionWithTwoMembers", """{"Value":true,"Var":"principal"}""")]
+    [InlineData("expressionWithNullAndAnotherMember", """{"Value":null,"Var":"principal"}""")]
+    [InlineData("extensionTooMany", """{"ip":[{"Value":"10.0.0.42/8"}],"decimal":[{"Value":"3.14"}]}""")]
+    [InlineData("extensionTooManyWithUnknown", """{"ip":[{"Value":"10.0.0.42/8"}],"pi":[{"Value":"3.14"}]}""")]
+    [InlineData("nestedNoMembers", """{"!":{"arg":{}}}""")]
+    [InlineData("nestedTwoMembers", """{"&&":{"left":{"Value":true,"Var":"principal"},"right":{"Value":true}}}""")]
+    public void UnmarshalJson_ExpressionObjectMustHaveExactlyOneMember_ThrowsJsonException(string name, string body)
+    {
+        JsonException exception = Assert.Throws<JsonException>(() => UnmarshalPolicyWithConditionBody(body));
+
+        Assert.False(string.IsNullOrEmpty(name));
+        Assert.Contains("exactly one", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("nullValue", """{"Value":null}""")]
+    [InlineData("nullVar", """{"Var":null}""")]
+    [InlineData("nullBinaryOp", """{"==":null}""")]
+    [InlineData("nullExtensionCall", """{"ip":null}""")]
+    [InlineData("nullUnknownExtensionCall", """{"pi":null}""")]
+    public void UnmarshalJson_ExpressionMemberNull_ThrowsJsonException(string name, string body)
+    {
+        JsonException exception = Assert.Throws<JsonException>(() => UnmarshalPolicyWithConditionBody(body));
+
+        Assert.False(string.IsNullOrEmpty(name));
+        Assert.Contains("cannot be null", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("is not a known extension function or method", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("andLeft", """{"&&":{"left":{"Var":"unknown"},"right":{"Value":24}}}""")]
+    [InlineData("andRight", """{"&&":{"left":{"Value":24},"right":{"Var":"unknown"}}}""")]
+    [InlineData("notArg", """{"!":{"arg":{"Var":"unknown"}}}""")]
+    [InlineData("accessLeft", """{".":{"left":{"Var":"unknown"},"attr":"key"}}""")]
+    [InlineData("likeLeft", """{"like":{"left":{"Var":"unknown"},"pattern":["Wildcard"]}}""")]
+    [InlineData("isLeft", """{"is":{"left":{"Var":"unknown"},"entity_type":"T"}}""")]
+    [InlineData("isIn", """{"is":{"left":{"Var":"resource"},"entity_type":"T","in":{"Var":"unknown"}}}""")]
+    [InlineData("ifCond", """{"if-then-else":{"if":{"Var":"unknown"},"then":{"Value":42},"else":{"Value":24}}}""")]
+    [InlineData("ifThen", """{"if-then-else":{"if":{"Value":true},"then":{"Var":"unknown"},"else":{"Value":24}}}""")]
+    [InlineData("ifElse", """{"if-then-else":{"if":{"Value":true},"then":{"Value":42},"else":{"Var":"unknown"}}}""")]
+    [InlineData("setElement", """{"Set":[{"Var":"unknown"},{"Value":"bananas"}]}""")]
+    [InlineData("recordValue", """{"Record":{"key":{"Var":"unknown"}}}""")]
+    [InlineData("extensionArg", """{"ip":[{"Var":"unknown"}]}""")]
+    [InlineData("nullRecordValue", """{"Record":{"a":null}}""")]
+    public void UnmarshalJson_InvalidOperand_ThrowsJsonException(string name, string body)
+    {
+        Assert.False(string.IsNullOrEmpty(name));
+        Assert.Throws<JsonException>(() => UnmarshalPolicyWithConditionBody(body));
+    }
+
+    [Theory]
+    [InlineData("trailingComma", """{"Value":true,}""")]
+    [InlineData("invalidMemberName", """{1:2}""")]
+    public void UnmarshalJson_MalformedExpressionJson_ThrowsJsonException(string name, string body)
+    {
+        Assert.False(string.IsNullOrEmpty(name));
+        Assert.Throws<JsonException>(() => UnmarshalPolicyWithConditionBody(body));
+    }
+
+    [Theory]
     [InlineData("""{ "type": "Type", "id": "id" }""")]
     [InlineData("""{ "__entity": { "type": "Type", "id": "id" } }""")]
     [InlineData("""{ "type": "Type", "id": "id", "floob": "blah" }""")]
