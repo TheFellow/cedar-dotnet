@@ -234,6 +234,40 @@ public sealed class EntityTests
         Assert.Contains("\"parents\":[{\"type\":\"BarType\",\"id\":\"1\"},{\"type\":\"BarType\",\"id\":\"2\"},{\"type\":\"BazType\",\"id\":\"1\"},{\"type\":\"QuuxType\",\"id\":\"3\"},{\"type\":\"QuuxType\",\"id\":\"30\"}]", json);
     }
 
+    [Theory]
+    [InlineData("attrs", "{\"__entity\":{\"type\":\"User\",\"id\":\"bob\"}}")]
+    [InlineData("attrs", "{\"__extn\":{\"fn\":\"ip\",\"arg\":\"1.2.3.4\"}}")]
+    [InlineData("attrs", "{\"__extn\":{\"fn\":\"unknown\",\"arg\":\"x\"}}")]
+    [InlineData("tags", "{\"__entity\":{\"type\":\"User\",\"id\":\"bob\"}}")]
+    [InlineData("tags", "{\"__extn\":{\"fn\":\"ip\",\"arg\":\"1.2.3.4\"}}")]
+    [InlineData("tags", "{\"__extn\":{\"fn\":\"unknown\",\"arg\":\"x\"}}")]
+    public void JsonDeserializeRejectsNonRecordAttributesAndTags(string propertyName, string value)
+    {
+        string attributes = propertyName == "attrs" ? value : "{}";
+        string tags = propertyName == "tags" ? value : "{}";
+        string json = "{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[],\"attrs\":"
+            + attributes + ",\"tags\":" + tags + "}";
+
+        Assert.Throws<JsonException>(() => CedarJson.DeserializeEntity(json));
+    }
+
+    [Fact]
+    public void JsonDeserializeAttributesWithSentinelAndExtraMemberRemainRecord()
+    {
+        Entity entity = CedarJson.DeserializeEntity(
+            "{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[],"
+            + "\"attrs\":{\"__entity\":{\"type\":\"User\",\"id\":\"alice\"},\"x\":1},\"tags\":{}}");
+
+        Assert.Equal(2, entity.Attributes.Count);
+    }
+
+    [Fact]
+    public void JsonDeserializeRejectsDuplicateAttributeKeys()
+    {
+        Assert.Throws<JsonException>(() => CedarJson.DeserializeEntity(
+            "{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[],\"attrs\":{\"a\":1,\"a\":2},\"tags\":{}}"));
+    }
+
     private static Entity CreateEntity()
     {
         return new(

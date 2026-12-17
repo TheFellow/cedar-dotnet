@@ -150,11 +150,10 @@ public sealed class EntityUidTests
     }
 
     [Fact]
-    public void ValueConverterExplicitEntityOutsideSetRemainsLenient()
+    public void ValueConverterRejectsDuplicateKeysInExplicitEntity()
     {
-        ICedarData actual = CedarJson.DeserializeData("{\"__entity\":{\"type\":\"User\",\"id\":\"a\",\"id\":\"b\"}}");
-
-        Assert.Equal(new EntityUid(new EntityType("User"), new CedarString("b")), Assert.IsType<EntityUid>(actual));
+        Assert.Throws<JsonException>(() =>
+            CedarJson.DeserializeData("{\"__entity\":{\"type\":\"User\",\"id\":\"a\",\"id\":\"b\"}}"));
     }
 
     [Fact]

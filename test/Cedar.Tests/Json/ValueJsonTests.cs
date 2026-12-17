@@ -89,6 +89,117 @@ public sealed class ValueJsonTests
     }
 
     [Fact]
+    public void Deserialize_EntitySentinelWithExtraMembers_IsRecord()
+    {
+        ICedarData value = CedarJson.DeserializeData(
+            "{\"__entity\":{\"type\":\"User\",\"id\":\"alice\"},\"extra\":\"stuff\"}");
+
+        CedarRecord record = Assert.IsType<CedarRecord>(value);
+        Assert.Equal(2, record.Count);
+        Assert.Equal(new CedarString("stuff"), record[new CedarString("extra")]);
+        CedarRecord entity = Assert.IsType<CedarRecord>(record[new CedarString("__entity")]);
+        Assert.Equal(2, entity.Count);
+        Assert.Equal(new CedarString("User"), entity[new CedarString("type")]);
+        Assert.Equal(new CedarString("alice"), entity[new CedarString("id")]);
+    }
+
+    [Fact]
+    public void Deserialize_ExtensionSentinelWithExtraMembers_IsRecord()
+    {
+        ICedarData value = CedarJson.DeserializeData(
+            "{\"__extn\":{\"fn\":\"ip\",\"arg\":\"1.2.3.4\"},\"y\":true}");
+
+        CedarRecord record = Assert.IsType<CedarRecord>(value);
+        Assert.Equal(2, record.Count);
+        Assert.True(record.TryGetValue(new CedarString("__extn"), out _));
+        Assert.Equal(CedarBool.True, record[new CedarString("y")]);
+    }
+
+    [Fact]
+    public void Deserialize_ExtensionSentinelWithImplicitExtensionMembers_IsRecord()
+    {
+        ICedarData value = CedarJson.DeserializeData(
+            "{\"__extn\":{\"fn\":\"ip\",\"arg\":\"1.2.3.4\"},\"fn\":\"ip\",\"arg\":\"1.2.3.4\"}");
+
+        CedarRecord record = Assert.IsType<CedarRecord>(value);
+        Assert.Equal(3, record.Count);
+        Assert.True(record.TryGetValue(new CedarString("__extn"), out _));
+        Assert.Equal(new CedarString("ip"), record[new CedarString("fn")]);
+        Assert.Equal(new CedarString("1.2.3.4"), record[new CedarString("arg")]);
+    }
+
+    [Theory]
+    [InlineData("{\"__extn\":{\"fn\":1,\"arg\":\"1.2.3.4\"}}", "__extn")]
+    [InlineData("{\"__entity\":1}", "__entity")]
+    [InlineData("{\"__entity\":{\"id\":\"alice\"}}", "__entity")]
+    [InlineData("{\"__entity\":{\"type\":\"User\"}}", "__entity")]
+    [InlineData("{\"__entity\":{\"type\":1,\"id\":\"alice\"}}", "__entity")]
+    [InlineData("{\"__entity\":{\"type\":\"User\",\"id\":1}}", "__entity")]
+    [InlineData("{\"__extn\":1}", "__extn")]
+    [InlineData("{\"__extn\":{\"arg\":\"1.2.3.4\"}}", "__extn")]
+    [InlineData("{\"__extn\":{\"fn\":\"ip\"}}", "__extn")]
+    [InlineData("{\"__EXTN\":{\"fn\":\"ip\",\"arg\":\"1.2.3.4\"}}", "__EXTN")]
+    [InlineData("{\"__ENTITY\":{\"type\":\"User\",\"id\":\"a\"}}", "__ENTITY")]
+    public void Deserialize_SingleMemberNonEscape_IsRecord(string json, string key)
+    {
+        CedarRecord record = Assert.IsType<CedarRecord>(CedarJson.DeserializeData(json));
+
+        Assert.Equal(1, record.Count);
+        Assert.True(record.TryGetValue(new CedarString(key), out _));
+    }
+
+    [Fact]
+    public void Deserialize_EntityEscapeWithExtraPayloadMember_IsEntityUid()
+    {
+        ICedarData value = CedarJson.DeserializeData(
+            "{\"__entity\":{\"type\":\"User\",\"id\":\"alice\",\"x\":1}}");
+
+        Assert.Equal(
+            new EntityUid(new EntityType("User"), new CedarString("alice")),
+            Assert.IsType<EntityUid>(value));
+    }
+
+    [Fact]
+    public void Deserialize_SetDeduplicatesMembers()
+    {
+        ICedarData value = CedarJson.DeserializeData(
+            "[1,\"a\",{\"__entity\":{\"type\":\"User\",\"id\":\"alice\"}},1]");
+
+        CedarSet expected = new(
+            new CedarLong(1),
+            new CedarString("a"),
+            new EntityUid(new EntityType("User"), new CedarString("alice")));
+        Assert.Equal(expected, Assert.IsType<CedarSet>(value));
+    }
+
+    [Fact]
+    public void Deserialize_SetAllowsSurroundingWhitespace()
+    {
+        Assert.Equal(
+            new CedarSet(new CedarLong(42)),
+            Assert.IsType<CedarSet>(CedarJson.DeserializeData(" [42] ")));
+    }
+
+    [Theory]
+    [InlineData("{\"__extn\":{\"fn\":\"ip\",\"arg\":1}}")]
+    [InlineData("{\"__extn\":{\"fn\":\"ip\",\"arg\":{\"__extn\":{\"fn\":\"ip\",\"arg\":\"1.2.3.4\"}}}}")]
+    [InlineData("{\"__extn\":{\"fn\":\"asdf\",\"arg\":1}}")]
+    [InlineData("{\"__extn\":{\"fn\":\"ip\",\"arg\":null}}")]
+    [InlineData("{\"__extn\":{\"fn\":\"ip\",\"arg\":\"1.2.3.4\",\"x\":null}}")]
+    [InlineData("[1,null]")]
+    [InlineData("{\"a\":null}")]
+    [InlineData("{\"a\":\"b\",\"a\":\"c\"}")]
+    [InlineData("{\"a\":{\"b\":1,\"b\":2}}")]
+    [InlineData("{\"__entity\":{\"type\":\"User\",\"type\":\"X\",\"id\":\"a\"}}")]
+    [InlineData("-0")]
+    [InlineData("1.5")]
+    [InlineData("[42] 43")]
+    public void Deserialize_InvalidValue_ThrowsJsonException(string json)
+    {
+        Assert.Throws<JsonException>(() => CedarJson.DeserializeData(json));
+    }
+
+    [Fact]
     public void Deserialize_Boolean_ReturnsCedarBool()
     {
         ICedarData value = CedarJson.DeserializeData("false");

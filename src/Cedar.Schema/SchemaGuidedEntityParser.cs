@@ -194,7 +194,7 @@ public static class SchemaGuidedEntityParser
             BoolType => ParseBool(element),
             LongType => ParseLongValue(element),
             StringType => ParseStringValue(element),
-            EntityTypeRef => ParseEntityUid(element),
+            EntityTypeRef => ParseGuidedEntityUid(element),
             SetType setType => ParseGuidedSet(element, setType, schema, currentNamespace),
             RecordType recordType => ParseGuidedRecord(recordType, element, schema, currentNamespace, "value"),
             ExtensionType extensionType => ParseExtensionValue(element, extensionType),
@@ -605,6 +605,43 @@ public static class SchemaGuidedEntityParser
         }
 
         return uid!;
+    }
+
+    private static EntityUid ParseGuidedEntityUid(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            if (element.TryGetProperty("__entity", out JsonElement explicitEntity)
+                && TryParseDirectEntityUid(explicitEntity, out EntityUid? explicitUid))
+            {
+                return explicitUid!;
+            }
+
+            if (TryParseDirectEntityUid(element, out EntityUid? implicitUid))
+            {
+                return implicitUid!;
+            }
+        }
+
+        throw new InvalidDataException("Expected entity uid object in {type,id} or {__entity:{type,id}} format.");
+    }
+
+    private static bool TryParseDirectEntityUid(JsonElement element, out EntityUid? uid)
+    {
+        uid = null;
+        if (element.ValueKind != JsonValueKind.Object
+            || !element.TryGetProperty("type", out JsonElement typeElement)
+            || typeElement.ValueKind != JsonValueKind.String
+            || !element.TryGetProperty("id", out JsonElement idElement)
+            || idElement.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        uid = new EntityUid(
+            new EntityType(typeElement.GetString() ?? string.Empty),
+            new CedarString(idElement.GetString() ?? string.Empty));
+        return true;
     }
 
     private static bool TryParseEntityUid(JsonElement element, out EntityUid? uid)

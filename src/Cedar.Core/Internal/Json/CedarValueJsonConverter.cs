@@ -21,7 +21,8 @@ internal sealed class CedarValueJsonConverter : JsonConverter<ICedarData>
 
     internal static ICedarData ReadElement(JsonElement element)
     {
-        return ReadElement(element, validated: false);
+        ValidateStrict(element);
+        return ReadElement(element, validated: true);
     }
 
     internal static void ValidateStrict(JsonElement element)
@@ -151,6 +152,11 @@ internal sealed class CedarValueJsonConverter : JsonConverter<ICedarData>
 
     private static CedarLong ReadLong(JsonElement element)
     {
+        if (element.GetRawText() == "-0")
+        {
+            throw new JsonException("-0 is not a valid Long.");
+        }
+
         if (!element.TryGetInt64(out long value))
         {
             throw new JsonException("JSON numbers must fit in a signed 64-bit integer.");
@@ -177,17 +183,36 @@ internal sealed class CedarValueJsonConverter : JsonConverter<ICedarData>
 
     private static ICedarData ReadObject(JsonElement element, bool validated)
     {
-        // Only the explicit __entity escape form produces an EntityUid in schema-free context.
-        // The implicit {"type":"X","id":"Y"} form requires schema-guided parsing.
-        if (element.TryGetProperty("__entity", out _)
-            && EntityUidJsonConverter.TryReadElement(element, out EntityUid? entityUid))
+        // A JSON object is an escape only when "__entity" or "__extn" is its only member
+        // (matching Rust Cedar and cedar-go). Otherwise it is a Record. The C#-only implicit
+        // {"fn","arg"} extension form is tried only when neither escape key is present.
+        if (element.GetPropertyCount() == 1)
         {
-            return entityUid!;
-        }
+            foreach (JsonProperty only in element.EnumerateObject())
+            {
+                if (only.NameEquals("__entity"))
+                {
+                    if (TryReadEntityPayload(only.Value, validated, out EntityUid? uid))
+                    {
+                        return uid!;
+                    }
+                }
+                else if (only.NameEquals("__extn"))
+                {
+                    if (TryReadExtensionPayload(only.Value, validated, out ICedarData? extension))
+                    {
+                        return extension!;
+                    }
+                }
 
-        if (TryReadExtension(element, out ICedarData? extension))
+                break;
+            }
+        }
+        else if (!element.TryGetProperty("__entity", out _)
+                 && !element.TryGetProperty("__extn", out _)
+                 && TryReadImplicitExtension(element, out ICedarData? implicitExtension))
         {
-            return extension!;
+            return implicitExtension!;
         }
 
         RecordMap values = [];
@@ -199,29 +224,89 @@ internal sealed class CedarValueJsonConverter : JsonConverter<ICedarData>
         return new CedarRecord(values);
     }
 
-    private static bool TryReadExtension(JsonElement element, out ICedarData? value)
+    private static bool TryReadEntityPayload(JsonElement payload, bool validated, out EntityUid? uid)
     {
-        value = null;
-
-        if (!TryGetExtensionElement(element, out JsonElement extension))
+        uid = null;
+        if (payload.ValueKind != JsonValueKind.Object
+            || !payload.TryGetProperty("type", out JsonElement typeElement)
+            || typeElement.ValueKind != JsonValueKind.String
+            || !payload.TryGetProperty("id", out JsonElement idElement)
+            || idElement.ValueKind != JsonValueKind.String)
         {
             return false;
         }
 
-        if (!extension.TryGetProperty("fn", out JsonElement functionElement) || functionElement.ValueKind != JsonValueKind.String)
+        foreach (JsonProperty member in payload.EnumerateObject())
         {
-            throw new JsonException("Extension values must contain a string fn property.");
+            if (!member.NameEquals("type") && !member.NameEquals("id"))
+            {
+                _ = ReadElement(member.Value, validated);
+            }
         }
 
-        if (!extension.TryGetProperty("arg", out JsonElement argumentElement) || argumentElement.ValueKind != JsonValueKind.String)
+        uid = new EntityUid(
+            new EntityType(typeElement.GetString()!),
+            new CedarString(idElement.GetString()!));
+        return true;
+    }
+
+    private static bool TryReadExtensionPayload(JsonElement payload, bool validated, out ICedarData? value)
+    {
+        value = null;
+        if (payload.ValueKind != JsonValueKind.Object
+            || !payload.TryGetProperty("fn", out JsonElement functionElement)
+            || !payload.TryGetProperty("arg", out JsonElement argumentElement)
+            || functionElement.ValueKind != JsonValueKind.String)
         {
-            throw new JsonException("Extension values must contain a string arg property.");
+            return false;
         }
 
         string function = functionElement.GetString()!;
-        string argument = argumentElement.GetString()!;
+        if (!IsSupportedExtension(function))
+        {
+            throw new JsonException($"Unsupported Cedar extension '{function}'.");
+        }
 
-        value = function switch
+        if (argumentElement.ValueKind != JsonValueKind.String)
+        {
+            throw new JsonException($"Argument to {function} must be a string.");
+        }
+
+        foreach (JsonProperty member in payload.EnumerateObject())
+        {
+            if (!member.NameEquals("fn") && !member.NameEquals("arg"))
+            {
+                _ = ReadElement(member.Value, validated);
+            }
+        }
+
+        value = ParseExtension(function, argumentElement.GetString()!);
+        return true;
+    }
+
+    private static bool TryReadImplicitExtension(JsonElement element, out ICedarData? value)
+    {
+        value = null;
+        if (!element.TryGetProperty("fn", out JsonElement functionElement)
+            || functionElement.ValueKind != JsonValueKind.String
+            || !element.TryGetProperty("arg", out JsonElement argumentElement)
+            || argumentElement.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        value = ParseExtension(functionElement.GetString()!, argumentElement.GetString()!);
+        return true;
+    }
+
+    private static bool IsSupportedExtension(string function)
+    {
+        return function is "decimal" or "datetime" or "duration" or "ip" or "pattern";
+    }
+
+    private static ICedarData ParseExtension(string function, string argument)
+    {
+        return function switch
         {
             "decimal" => CedarDecimal.Parse(argument),
             "datetime" => CedarDatetime.Parse(argument),
@@ -230,39 +315,6 @@ internal sealed class CedarValueJsonConverter : JsonConverter<ICedarData>
             "pattern" => CedarPattern.Parse(argument),
             _ => throw new JsonException($"Unsupported Cedar extension '{function}'.")
         };
-
-        return true;
-    }
-
-    private static bool TryGetExtensionElement(JsonElement element, out JsonElement extension)
-    {
-        if (element.TryGetProperty("__extn", out JsonElement explicitExtension))
-        {
-            if (explicitExtension.ValueKind == JsonValueKind.Object
-                && explicitExtension.TryGetProperty("fn", out JsonElement explicitFunction)
-                && explicitFunction.ValueKind == JsonValueKind.String
-                && explicitExtension.TryGetProperty("arg", out JsonElement explicitArgument)
-                && explicitArgument.ValueKind == JsonValueKind.String)
-            {
-                extension = explicitExtension;
-                return true;
-            }
-
-            extension = default;
-            return false;
-        }
-
-        if (element.TryGetProperty("fn", out JsonElement functionElement)
-            && functionElement.ValueKind == JsonValueKind.String
-            && element.TryGetProperty("arg", out JsonElement argumentElement)
-            && argumentElement.ValueKind == JsonValueKind.String)
-        {
-            extension = element;
-            return true;
-        }
-
-        extension = default;
-        return false;
     }
 
     private static void WriteExtension(Utf8JsonWriter writer, string function, string argument)

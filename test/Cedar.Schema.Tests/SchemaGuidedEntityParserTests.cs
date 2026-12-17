@@ -41,6 +41,54 @@ public sealed class SchemaGuidedEntityParserTests
     }
 
     [Fact]
+    public void ParseEntityMap_EntityAttributeExplicitPayloadMustBeRecord()
+    {
+        Assert.Throws<InvalidDataException>(() => ParseSingleEntity(
+            "{\"__entity\":\"User::\\\"alice\\\"\"}",
+            "{ \"type\": \"Entity\", \"name\": \"User\" }"));
+    }
+
+    [Fact]
+    public void ParseEntityMap_EntityAttributeExplicitFormAllowsOuterExtraMembers()
+    {
+        Entity entity = ParseSingleEntity(
+            "{\"__entity\":{\"type\":\"User\",\"id\":\"alice\"},\"note\":\"x\"}",
+            "{ \"type\": \"Entity\", \"name\": \"User\" }");
+
+        Assert.Equal(new EntityUid(new EntityType("User"), new CedarString("alice")), entity.Attributes[new CedarString("v")]);
+    }
+
+    [Fact]
+    public void ParseEntityMap_EntityAttributeImplicitFormAllowsExtraMembers()
+    {
+        Entity entity = ParseSingleEntity(
+            "{\"type\":\"User\",\"id\":\"alice\",\"extra\":1}",
+            "{ \"type\": \"Entity\", \"name\": \"User\" }");
+
+        Assert.Equal(new EntityUid(new EntityType("User"), new CedarString("alice")), entity.Attributes[new CedarString("v")]);
+    }
+
+    [Fact]
+    public void ParseEntityMap_EntityAttributeFallsBackFromMalformedExplicitToImplicitForm()
+    {
+        Entity entity = ParseSingleEntity(
+            "{\"__entity\":{\"type\":\"User\"},\"type\":\"User\",\"id\":\"alice\"}",
+            "{ \"type\": \"Entity\", \"name\": \"User\" }");
+
+        Assert.Equal(new EntityUid(new EntityType("User"), new CedarString("alice")), entity.Attributes[new CedarString("v")]);
+    }
+
+    [Fact]
+    public void ParseEntityMap_EntityAttributeExplicitFormTakesPrecedence()
+    {
+        Entity entity = ParseSingleEntity(
+            "{\"__entity\":{\"type\":\"User\",\"id\":\"alice\"},\"type\":\"User\",\"id\":\"bob\"}",
+            "{ \"type\": \"Entity\", \"name\": \"User\" }");
+
+        Assert.Equal(new EntityUid(new EntityType("User"), new CedarString("alice")), entity.Attributes[new CedarString("v")]);
+    }
+
+    [Fact]
     public void ParseEntityMap_SetOfStrings_ParsesGuidedSet()
     {
         Entity entity = ParseSingleEntity("[\"a\",\"b\"]", "{ \"type\": \"Set\", \"element\": { \"type\": \"EntityOrCommon\", \"name\": \"String\" } }");
