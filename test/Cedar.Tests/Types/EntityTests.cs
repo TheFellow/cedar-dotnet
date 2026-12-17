@@ -1,3 +1,5 @@
+using System;
+using System.Text;
 using System.Text.Json;
 using Cedar.Tests.TestSupport;
 using Cedar.Types;
@@ -114,6 +116,25 @@ public sealed class EntityTests
     {
         Assert.Throws<JsonException>(() => CedarJson.DeserializeEntity(
             "{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[{\"__entity\":{\"id\":\"dev\"}}],\"attrs\":{},\"tags\":{}}"));
+    }
+
+    [Theory]
+    [InlineData("{\"uid\":{\"type\":\"User\",\"type\":\"User\",\"id\":\"alice\"},\"parents\":[],\"attrs\":{},\"tags\":{}}")]
+    [InlineData("{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[{\"type\":\"Group\",\"id\":\"a\",\"id\":\"b\"}],\"attrs\":{},\"tags\":{}}")]
+    public void JsonDeserializeRejectsDuplicateKeysInEntityUid(string json)
+    {
+        Assert.Throws<JsonException>(() => CedarJson.DeserializeEntity(json));
+    }
+
+    [Theory]
+    [InlineData("{\"uid\":{\"type\":\"User\",\"id\":\"?\"},\"parents\":[],\"attrs\":{},\"tags\":{}}")]
+    [InlineData("{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[{\"type\":\"Group\",\"id\":\"?\"}],\"attrs\":{},\"tags\":{}}")]
+    public void JsonDeserializeRejectsInvalidUtf8InEntityUid(string jsonText)
+    {
+        byte[] json = Encoding.UTF8.GetBytes(jsonText);
+        json[Array.IndexOf(json, (byte)'?')] = 0xFF;
+
+        Assert.ThrowsAny<JsonException>(() => JsonSerializer.Deserialize<Entity>(json, CedarJson.CreateOptions()));
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using System.Text.Json;
 using Cedar.Core.Internal.Json;
 using Cedar.Tests.TestSupport;
@@ -114,6 +115,24 @@ public sealed class EntityUidTests
         Assert.Throws<JsonException>(() => CedarJson.DeserializeEntityUid(json));
     }
 
+    [Theory]
+    [InlineData("{ \"type\": \"Type\", \"type\": \"Type\", \"id\": \"id\" }")]
+    [InlineData("{\"__entity\":{\"type\":\"T\",\"id\":\"a\",\"id\":\"b\"}}")]
+    [InlineData("{\"__entity\":{\"type\":\"T\",\"id\":\"a\"},\"__entity\":{\"type\":\"T\",\"id\":\"b\"}}")]
+    public void DeserializeRejectsDuplicateKeys(string json)
+    {
+        Assert.Throws<JsonException>(() => CedarJson.DeserializeEntityUid(json));
+    }
+
+    [Fact]
+    public void DeserializeRejectsInvalidUtf8()
+    {
+        byte[] json = Encoding.UTF8.GetBytes("{\"type\":\"Type\",\"id\":\"?\"}");
+        json[Array.IndexOf(json, (byte)'?')] = 0xFF;
+
+        Assert.ThrowsAny<JsonException>(() => JsonSerializer.Deserialize<EntityUid>(json, CedarJson.CreateOptions()));
+    }
+
     [Fact]
     public void SerializeUsesExplicitEntityForm()
     {
@@ -128,6 +147,14 @@ public sealed class EntityUidTests
         ICedarData actual = CedarJson.DeserializeData("{\"__entity\":{\"type\":\"User\",\"id\":\"alice\"}}");
 
         Assert.Equal(new EntityUid(new EntityType("User"), new CedarString("alice")), Assert.IsType<EntityUid>(actual));
+    }
+
+    [Fact]
+    public void ValueConverterExplicitEntityOutsideSetRemainsLenient()
+    {
+        ICedarData actual = CedarJson.DeserializeData("{\"__entity\":{\"type\":\"User\",\"id\":\"a\",\"id\":\"b\"}}");
+
+        Assert.Equal(new EntityUid(new EntityType("User"), new CedarString("b")), Assert.IsType<EntityUid>(actual));
     }
 
     [Fact]

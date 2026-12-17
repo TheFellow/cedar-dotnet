@@ -20,6 +20,8 @@ internal sealed class EntityUidJsonConverter : JsonConverter<EntityUid>
 
     internal static EntityUid ReadElement(JsonElement element)
     {
+        CedarValueJsonConverter.ValidateStrict(element);
+
         if (!TryReadElement(element, out EntityUid? value))
         {
             throw new JsonException("Expected an EntityUid in implicit {type,id} or explicit {__entity:{type,id}} form.");

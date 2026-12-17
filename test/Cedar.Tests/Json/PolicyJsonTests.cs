@@ -59,6 +59,24 @@ public sealed class PolicyJsonTests
     }
 
     [Fact]
+    public void UnmarshalJson_ScopeEntityWithDuplicateKeyThrowsJsonException()
+    {
+        const string json = """
+            {
+              "effect": "permit",
+              "principal": {
+                "op": "==",
+                "entity": { "type": "User", "type": "User", "id": "a" }
+              },
+              "action": { "op": "All" },
+              "resource": { "op": "All" }
+            }
+            """;
+
+        Assert.Throws<JsonException>(() => Policy.UnmarshalJson(json));
+    }
+
+    [Fact]
     public void UnmarshalJson_PrincipalScopeInWithoutEntityThrowsJsonException()
     {
         const string json = """
