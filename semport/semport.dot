@@ -68,7 +68,7 @@ digraph cedar_dotnet_semport {
     fresh_session="true",
     timeout="20m",
     max_retries="3",
-    prompt="Implement the port described in .ai/semport_plan_finalized.md. Read CLAUDE.md and the referenced upstream Go files. Preserve semantic behavior and C# conventions, including explicit usings and the Cedar.Core/Cedar.Ast Compile Include/Remove split.\n\nMake the minimum relevant changes under src/, test/, and benchmarks/. Document public APIs, add xUnit coverage for new behavior, and leave the ledger, breadcrumb files, and Git index untouched."
+    prompt="Implement the port described in .ai/semport_plan_finalized.md. Read CLAUDE.md and the referenced upstream Go files. Preserve semantic behavior and C# conventions, including explicit usings and the Cedar.Core/Cedar.Ast Compile Include/Remove split.\n\nMake the minimum relevant changes under src/, test/, and benchmarks/. When the upstream commit updates a tracked Cedar conformance corpus archive in testdata/, copy the updated archive byte for byte. Document public APIs, add xUnit coverage for new behavior, and leave the ledger, breadcrumb files, and Git index untouched."
   ];
 
   Validate [
@@ -86,7 +86,7 @@ digraph cedar_dotnet_semport {
     cwd=".",
     fresh_session="true",
     timeout="15m",
-    prompt="Read .ai/semport_validation_report.md for diagnostics and .ai/semport_plan_finalized.md for the intended behavior. Diagnose the underlying issue using the upstream and C# sources. Repair only the port and its tests or benchmarks as needed. Leave the ledger, breadcrumb files, and Git index untouched. The next validation stage measures the result."
+    prompt="Read .ai/semport_validation_report.md for diagnostics and .ai/semport_plan_finalized.md for the intended behavior. Diagnose the underlying issue using the upstream and C# sources. Repair only the port and its tests or benchmarks as needed. For a corpus refresh, use byte-for-byte copies of the tracked testdata/ archives from the upstream commit. Leave the ledger, breadcrumb files, and Git index untouched. The next validation stage measures the result."
   ];
 
   ValidateRepair [
@@ -141,7 +141,7 @@ digraph cedar_dotnet_semport {
     fresh_session="true",
     timeout="15m",
     max_visits="5",
-    prompt="Read .ai/semport_review.md and address the identified issues. Keep changes within src/, test/, and benchmarks/ and leave the ledger, breadcrumb files, and Git index untouched. The pipeline will validate and review the revised port."
+    prompt="Read .ai/semport_review.md and address the identified issues. Keep changes within src/, test/, and benchmarks/, plus any tracked testdata/ corpus archive refreshed by the upstream commit. Leave the ledger, breadcrumb files, and Git index untouched. The pipeline will validate and review the revised port."
   ];
 
   CommitAndUpdate [

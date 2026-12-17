@@ -23,6 +23,11 @@ MESSAGE = SCRATCH / "semport_commit_msg.txt"
 REPORT = SCRATCH / "semport_validation_report.md"
 VALIDATED = SCRATCH / "semport_validated.txt"
 PORT_DIRS = ("src", "test", "benchmarks")
+CORPUS_ARCHIVES = (
+    "testdata/corpus-tests.tar.gz",
+    "testdata/corpus-tests-json-schemas.tar.gz",
+    "testdata/corpus-tests-validation.tar.gz",
+)
 TEST_SUITES = ("Cedar.Tests", "Cedar.Schema.Tests", "Cedar.Batch.Tests", "Cedar.Experimental.Tests")
 
 
@@ -44,8 +49,12 @@ def scope(phase):
         raise ValueError("HEAD changed during semport")
     edits = changes()
     for status, path in edits:
-        if phase == "port" and status in (b" M", b" D", b" T", b"??"):
-            if path.startswith(tuple(f"{directory}/" for directory in PORT_DIRS)):
+        if phase == "port":
+            if status == b" M" and path in CORPUS_ARCHIVES:
+                continue
+            if status in (b" M", b" D", b" T", b"??") and path.startswith(
+                tuple(f"{directory}/" for directory in PORT_DIRS)
+            ):
                 continue
         raise ValueError(f"Unexpected {phase} change: {status.decode()} {path}")
     return edits
@@ -148,9 +157,10 @@ def verified_port():
 
 
 def discard_port():
-    scope("port")
+    edits = scope("port")
     verdict(REPORT, ("FAIL",))
-    run("git", "restore", "--worktree", "--", *PORT_DIRS)
+    archives = [path for _, path in edits if path in CORPUS_ARCHIVES]
+    run("git", "restore", "--worktree", "--", *PORT_DIRS, *archives)
     run("git", "clean", "-fd", "--", *PORT_DIRS)
     scope("clean")
 
@@ -162,9 +172,11 @@ def commit(kind):
     if kind == "port":
         verified_port()
         verdict(REVIEW, ("APPROVED",))
-        if not changes():
+        edits = changes()
+        if not edits:
             raise ValueError("There are no port changes to commit")
         paths.extend(PORT_DIRS)
+        paths.extend(path for _, path in edits if path in CORPUS_ARCHIVES)
         if not MESSAGE.read_text().strip():
             raise ValueError("Approved port needs a commit message")
         message_args = ("-F", str(MESSAGE))
