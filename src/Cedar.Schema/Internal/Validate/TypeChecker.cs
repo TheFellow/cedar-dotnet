@@ -802,19 +802,12 @@ internal sealed class TypeChecker
         }
 
         CedarType resultType = HasResultType(type, node.Attribute.Value);
-        CapabilitySet newCaps = caps;
-        string? varName = ExprVarName(node.Arg);
-        if (varName is not null)
+        if (resultType is CedarBoolType && caps.HasAttribute(node.Arg, node.Attribute.Value))
         {
-            if (resultType is CedarBoolType && caps.Has(new Capability(varName, node.Attribute.Value)))
-            {
-                resultType = CedarTrueType.Instance;
-            }
-
-            newCaps = caps.Add(new Capability(varName, node.Attribute.Value));
+            resultType = CedarTrueType.Instance;
         }
 
-        return (resultType, newCaps, []);
+        return (resultType, caps.AddAttribute(node.Arg, node.Attribute.Value), []);
     }
 
     private CedarType HasResultType(CedarType type, string attr)
@@ -888,13 +881,9 @@ internal sealed class TypeChecker
             return (null, caps, accessIssues);
         }
 
-        if (!attrTypeInfo.Value.Required)
+        if (!attrTypeInfo.Value.Required && !caps.HasAttribute(node.Arg, attr!))
         {
-            string? varName = ExprVarName(node.Arg);
-            if (varName is null || !caps.Has(new Capability(varName, attr!)))
-            {
-                accessIssues.Add(UnsafeOptionalAccessError(env, sourceType, attr!, varName));
-            }
+            accessIssues.Add(UnsafeOptionalAccessError(env, node, attr!, sourceType, caps));
         }
 
         CedarType result = attrTypeInfo.Value.Type;
@@ -933,28 +922,43 @@ internal sealed class TypeChecker
         return new ValidationIssue($"attribute `{attr}` on entity types {JoinComma(entityType.Lub.Elements.Select(static et => $"`{et}`"))} not found");
     }
 
-    private ValidationIssue UnsafeOptionalAccessError(RequestEnvironment env, CedarType type, string attr, string? varName)
+    private ValidationIssue UnsafeOptionalAccessError(RequestEnvironment env, NodeAccess node, string attr, CedarType? type, CapabilitySet caps)
     {
-        if (type is CedarRecordType)
+        List<string> attrs = [attr];
+        INode expr = node.Arg;
+        while (true)
         {
-            string fullPath = attr;
-            if (!string.IsNullOrEmpty(varName)
-                && !string.Equals(varName, "context", StringComparison.Ordinal)
-                && varName.StartsWith("context.", StringComparison.Ordinal))
+            if (type is CedarEntityType entityType)
             {
-                fullPath = varName["context.".Length..] + "." + attr;
+                if (entityType.Lub.Elements.Length == 1)
+                {
+                    return new ValidationIssue($"unable to guarantee safety of access to optional attribute `{AttrPath(attrs)}` on entity type `{entityType.Lub.Elements[0]}`");
+                }
+
+                return new ValidationIssue($"unable to guarantee safety of access to optional attribute `{AttrPath(attrs)}` on entity types {JoinComma(entityType.Lub.Elements.Select(static et => $"`{et}`"))}");
             }
 
-            return new ValidationIssue($"unable to guarantee safety of access to optional attribute `{fullPath}` in context for {env.ActionUid}");
-        }
+            if (expr is NodeVariable variable && string.Equals(variable.Name.Value, "context", StringComparison.Ordinal))
+            {
+                return new ValidationIssue($"unable to guarantee safety of access to optional attribute `{AttrPath(attrs)}` in context for {env.ActionUid}");
+            }
 
-        CedarEntityType entityType = (CedarEntityType)type;
-        if (entityType.Lub.Elements.Length == 1)
-        {
-            return new ValidationIssue($"unable to guarantee safety of access to optional attribute `{attr}` on entity type `{entityType.Lub.Elements[0]}`");
-        }
+            if (expr is not NodeAccess inner || !TryGetLiteralAttributeName(inner.Attribute, out string? innerAttr))
+            {
+                return new ValidationIssue($"unable to guarantee safety of access to optional attribute `{AttrPath(attrs)}`");
+            }
 
-        return new ValidationIssue($"unable to guarantee safety of access to optional attribute `{attr}` on entity types {JoinComma(entityType.Lub.Elements.Select(static et => $"`{et}`"))}");
+            attrs.Add(innerAttr!);
+            expr = inner.Arg;
+            type = TypeOfExpr(env, expr, caps).Type;
+        }
+    }
+
+    private static string AttrPath(List<string> attrs)
+    {
+        List<string> path = [.. attrs];
+        path.Reverse();
+        return string.Join(".", path);
     }
 
     private (CedarType? Type, CapabilitySet Caps, List<ValidationIssue> Errors) TypeOfHasTag(RequestEnvironment env, NodeHasTag node, CapabilitySet caps)
@@ -985,15 +989,7 @@ internal sealed class TypeChecker
             return (CedarFalseType.Instance, caps, []);
         }
 
-        CapabilitySet newCaps = caps;
-        string? varName = ExprVarName(node.Left);
-        string? tagKey = TagCapabilityKey(node.Right);
-        if (varName is not null && tagKey is not null)
-        {
-            newCaps = caps.Add(new Capability(varName, "__tag:" + tagKey));
-        }
-
-        return (CedarBoolType.Instance, newCaps, []);
+        return (CedarBoolType.Instance, caps.AddTag(node.Left, node.Right), []);
     }
 
     private (CedarType? Type, CapabilitySet Caps, List<ValidationIssue> Errors) TypeOfGetTag(RequestEnvironment env, NodeGetTag node, CapabilitySet caps)
@@ -1026,9 +1022,7 @@ internal sealed class TypeChecker
             return (tagType, caps, issues);
         }
 
-        string? varName = ExprVarName(node.Left);
-        string? tagKey = TagCapabilityKey(node.Right);
-        bool hasCapability = varName is not null && tagKey is not null && caps.Has(new Capability(varName, "__tag:" + tagKey));
+        bool hasCapability = caps.HasTag(node.Left, node.Right);
         if (!hasCapability)
         {
             string tagExpr = FormatNodeForMessage(RewriteConstIte(node.Right));
@@ -1270,16 +1264,6 @@ internal sealed class TypeChecker
         };
     }
 
-    private static string? ExprVarName(INode node)
-    {
-        return node switch
-        {
-            NodeVariable nodeVariable => nodeVariable.Name.Value,
-            NodeAccess access when TryGetLiteralAttributeName(access.Attribute, out string? attr) && ExprVarName(access.Arg) is string parent => parent + "." + attr,
-            _ => null
-        };
-    }
-
     private static bool ExprContainsVariable(INode node, string target)
     {
         return node switch
@@ -1416,11 +1400,6 @@ internal sealed class TypeChecker
     private bool IsActionInSet(EntityUid action, IEnumerable<EntityUid> targets)
     {
         return ScopeValidator.GetActionsInSet(targets, _validator).Contains(action);
-    }
-
-    private static string? TagCapabilityKey(INode node)
-    {
-        return node is NodeValue { Value: CedarString value } ? value.Value : null;
     }
 
     private static bool AreTypesDisjoint(CedarType left, CedarType right)

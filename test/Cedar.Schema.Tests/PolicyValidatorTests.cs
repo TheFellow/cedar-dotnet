@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Cedar.Ast;
 using Cedar.Core;
 using Cedar.Types;
@@ -8,6 +9,47 @@ namespace Cedar.Schema.Tests;
 
 public sealed class PolicyValidatorTests
 {
+    public static IEnumerable<object[]> CapabilityExpressionCases()
+    {
+        foreach (ValidationMode mode in ValidationModes())
+        {
+            yield return [mode, "policy0", null!];
+            yield return [mode, "policy1", null!];
+            yield return [mode, "policy2", "for policy `policy2`, unable to guarantee safety of access to tag `context.other` on entity type `User`"];
+            yield return [mode, "policy3", null!];
+            yield return [mode, "policy4", null!];
+            yield return [mode, "policy5", "for policy `policy5`, unable to guarantee safety of access to tag `context.key` on entity type `User`"];
+            yield return [mode, "policy6", null!];
+            yield return [mode, "policy7", "for policy `policy7`, unable to guarantee safety of access to optional attribute `foo`"];
+        }
+    }
+
+    public static IEnumerable<object[]> UnsafeOptionalAccessPathCases()
+    {
+        foreach (ValidationMode mode in ValidationModes())
+        {
+            yield return [mode, "policy0", "for policy `policy0`, unable to guarantee safety of access to optional attribute `meta.s` on entity type `Document`"];
+            yield return [mode, "policy1", "for policy `policy1`, unable to guarantee safety of access to optional attribute `meta.inner.s` on entity type `Document`"];
+            yield return [mode, "policy2", "for policy `policy2`, unable to guarantee safety of access to optional attribute `meta.s` on entity type `User`"];
+            yield return [mode, "policy3", "for policy `policy3`, unable to guarantee safety of access to optional attribute `session.s` in context for Action::\"view\""];
+            yield return [mode, "policy4", "for policy `policy4`, unable to guarantee safety of access to optional attribute `s`"];
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(CapabilityExpressionCases))]
+    public void ValidatePolicy_TracksCapabilitiesOnArbitraryExpressions(ValidationMode mode, string policyId, string? expectedError)
+    {
+        AssertFixturePolicy("capability_expressions", mode, policyId, expectedError);
+    }
+
+    [Theory]
+    [MemberData(nameof(UnsafeOptionalAccessPathCases))]
+    public void ValidatePolicy_ReportsFullUnsafeOptionalAccessPaths(ValidationMode mode, string policyId, string expectedError)
+    {
+        AssertFixturePolicy("unsafe_optional_access_paths", mode, policyId, expectedError);
+    }
+
     [Fact]
     public void ValidatePolicy_AllowsGuardedOptionalContextAccess()
     {
@@ -134,5 +176,40 @@ public sealed class PolicyValidatorTests
     private static SchemaValidator CreateValidator(string schemaText)
     {
         return new SchemaValidator(SchemaDocument.UnmarshalCedar(schemaText).Resolve());
+    }
+
+    private static IEnumerable<ValidationMode> ValidationModes()
+    {
+        yield return ValidationMode.Strict;
+        yield return ValidationMode.Permissive;
+    }
+
+    private static void AssertFixturePolicy(string fixture, ValidationMode mode, string policyId, string? expectedError)
+    {
+        SchemaValidator validator = new(
+            SchemaDocument.UnmarshalCedar(SchemaTestData.LoadFixture(fixture + ".cedarschema")).Resolve(),
+            mode);
+        PolicySet policies = PolicySet.ParseCedar(SchemaTestData.LoadFixture(fixture + ".cedar"));
+        Policy? selected = null;
+        foreach (KeyValuePair<PolicyId, Policy> entry in policies.All())
+        {
+            if (string.Equals(entry.Key.Value, policyId, StringComparison.Ordinal))
+            {
+                selected = entry.Value;
+                break;
+            }
+        }
+
+        Policy policy = Assert.IsType<Policy>(selected);
+        ValidationResult result = validator.ValidatePolicy(policyId, policy);
+        Assert.Equal(expectedError is null, result.IsValid);
+        if (expectedError is null)
+        {
+            Assert.Empty(result.Errors);
+        }
+        else
+        {
+            Assert.Equal(expectedError, Assert.Single(result.Errors));
+        }
     }
 }

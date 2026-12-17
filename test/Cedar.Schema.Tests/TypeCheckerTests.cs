@@ -156,7 +156,7 @@ public sealed class TypeCheckerTests
         var result = Check(expr);
 
         AssertTypeName(result.Type, "Bool");
-        Assert.True(result.Caps.Has(new Capability("context", "token")));
+        Assert.True(result.Caps.HasAttribute(Var("context"), "token"));
         Assert.Empty(result.Errors);
     }
 
@@ -183,7 +183,7 @@ public sealed class TypeCheckerTests
         var result = Check(expr);
 
         AssertTypeName(result.Type, "Bool");
-        Assert.True(result.Caps.Has(new Capability("context", "token")));
+        Assert.True(result.Caps.HasAttribute(Var("context"), "token"));
         Assert.Empty(result.Errors);
     }
 
@@ -382,7 +382,7 @@ public sealed class TypeCheckerTests
         var result = Check(new NodeHas(Var("context"), new Cedar.Types.CedarString("token")));
 
         AssertTypeName(result.Type, "Bool");
-        Assert.True(result.Caps.Has(new Capability("context", "token")));
+        Assert.True(result.Caps.HasAttribute(Var("context"), "token"));
         Assert.Empty(result.Errors);
     }
 
