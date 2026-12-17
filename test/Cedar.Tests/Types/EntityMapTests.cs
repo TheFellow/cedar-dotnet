@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Text.Json;
 using Cedar.Tests.TestSupport;
 using Cedar.Types;
 using Xunit;
@@ -80,6 +81,73 @@ public sealed class EntityMapTests
         Assert.Equal(2, actual.Count);
     }
 
+    [Theory]
+    [InlineData("[{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[{\"type\":\"Group\",\"id\":\"admins\"}],\"attrs\":{\"a\":1},\"tags\":{\"t\":2}}]", 1, true, true, true)]
+    [InlineData("[{\"uid\":{\"__entity\":{\"type\":\"User\",\"id\":\"alice\"}},\"parents\":[{\"__entity\":{\"type\":\"Group\",\"id\":\"admins\"}}],\"attrs\":{}}]", 1, true, false, false)]
+    [InlineData("[{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[],\"attrs\":{}}]", 1, false, false, false)]
+    [InlineData("[{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[],\"attrs\":{},\"other\":[1,{\"x\":2}]}]", 1, false, false, false)]
+    [InlineData("[]", 0, false, false, false)]
+    public void JsonDeserializeAcceptsValidEntityMaps(string json, int expectedCount, bool hasParent, bool hasAttribute, bool hasTag)
+    {
+        EntityMap actual = CedarJson.DeserializeEntityMap(json);
+
+        Assert.Equal(expectedCount, actual.Count);
+        if (expectedCount == 0)
+        {
+            return;
+        }
+
+        EntityUid user = new(new EntityType("User"), new CedarString("alice"));
+        EntityUid group = new(new EntityType("Group"), new CedarString("admins"));
+        CedarRecord attributes = hasAttribute
+            ? new CedarRecord(new RecordMap { [new CedarString("a")] = new CedarLong(1) })
+            : new CedarRecord();
+        CedarRecord tags = hasTag
+            ? new CedarRecord(new RecordMap { [new CedarString("t")] = new CedarLong(2) })
+            : new CedarRecord();
+        Entity expected = new(
+            user,
+            hasParent ? new EntityUidSet([group]) : new EntityUidSet(),
+            attributes,
+            tags);
+
+        Assert.True(actual.TryGet(user, out Entity entity));
+        Assert.Equal(expected, entity);
+    }
+
+    [Fact]
+    public void JsonDeserializeNullYieldsEmptyMap()
+    {
+        EntityMap actual = CedarJson.DeserializeEntityMap("null");
+
+        Assert.NotNull(actual);
+        Assert.Empty(actual);
+    }
+
+    [Theory]
+    [InlineData("[{\"parents\":[],\"attrs\":{}}]")]
+    [InlineData("[{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"attrs\":{}}]")]
+    [InlineData("[{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[]}]")]
+    [InlineData("[{\"UID\":{\"type\":\"User\",\"id\":\"alice\"},\"Parents\":[],\"Attrs\":{}}]")]
+    [InlineData("[{\"uid\":null,\"parents\":[],\"attrs\":{}}]")]
+    [InlineData("[{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":null,\"attrs\":{}}]")]
+    [InlineData("[{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[],\"attrs\":null}]")]
+    [InlineData("[{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[],\"attrs\":{},\"tags\":null}]")]
+    [InlineData("[null]")]
+    [InlineData("[1]")]
+    [InlineData("[{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"uid\":{\"type\":\"User\",\"id\":\"bob\"},\"parents\":[],\"attrs\":{}}]")]
+    [InlineData("[{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[],\"attrs\":{\"a\":1}},{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[],\"attrs\":{\"a\":2}}]")]
+    [InlineData("[{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[],\"attrs\":{},\"tags\":[]}]")]
+    [InlineData("[{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[],\"attrs\":[]}]")]
+    [InlineData("[{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[],\"attrs\":{},\"other\":[1,}]")]
+    [InlineData("[{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},1:2}]")]
+    [InlineData("[{\"uid\":{\"type\":\"User\",\"id\":\"alice\"}")]
+    [InlineData("{}")]
+    public void JsonDeserializeRejectsInvalidEntityMaps(string json)
+    {
+        Assert.ThrowsAny<JsonException>(() => CedarJson.DeserializeEntityMap(json));
+    }
+
     [Fact]
     public void EntityGetterInterfaceDelegatesToMap()
     {
@@ -113,6 +181,12 @@ public sealed class EntityMapTests
     public void EmptyMapSerializesToEmptyArray()
     {
         Assert.Equal("[]", CedarJson.SerializeEntityMap(new EntityMap()));
+    }
+
+    [Fact]
+    public void NullMapSerializesToEmptyArray()
+    {
+        Assert.Equal("[]", JsonSerializer.Serialize<EntityMap>(null!, CedarJson.CreateOptions()));
     }
 
     [Fact]

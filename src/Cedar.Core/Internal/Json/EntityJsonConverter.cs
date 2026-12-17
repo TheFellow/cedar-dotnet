@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -18,21 +19,62 @@ internal sealed class EntityJsonConverter : JsonConverter<Entity>
             throw new JsonException("Entity values must be JSON objects.");
         }
 
-        if (!root.TryGetProperty("uid", out JsonElement uidElement))
+        HashSet<string> memberNames = new(StringComparer.Ordinal);
+        JsonElement? uidElement = null;
+        JsonElement? parentsElement = null;
+        JsonElement? attributesElement = null;
+        JsonElement? tagsElement = null;
+
+        foreach (JsonProperty property in root.EnumerateObject())
         {
-            throw new JsonException("Entity values must contain a uid property.");
+            if (!memberNames.Add(property.Name))
+            {
+                throw new JsonException($"Invalid entity: duplicate member \"{property.Name}\".");
+            }
+
+            switch (property.Name)
+            {
+                case "uid":
+                    uidElement = property.Value;
+                    break;
+                case "parents":
+                    parentsElement = property.Value;
+                    break;
+                case "attrs":
+                    attributesElement = property.Value;
+                    break;
+                case "tags":
+                    tagsElement = property.Value;
+                    break;
+            }
         }
 
-        EntityUid uid = EntityUidJsonConverter.ReadElement(uidElement);
-        EntityUidSet parents = root.TryGetProperty("parents", out JsonElement parentsElement)
-            ? ReadParents(parentsElement)
-            : new EntityUidSet();
-        CedarRecord attributes = root.TryGetProperty("attrs", out JsonElement attributesElement)
-            ? ReadRecord(attributesElement, "attrs")
-            : new CedarRecord();
-        CedarRecord tags = root.TryGetProperty("tags", out JsonElement tagsElement)
-            ? ReadRecord(tagsElement, "tags")
-            : new CedarRecord();
+        if (uidElement is null || uidElement.Value.ValueKind == JsonValueKind.Null)
+        {
+            throw new JsonException("Invalid entity: \"uid\" is missing or null.");
+        }
+
+        if (parentsElement is null || parentsElement.Value.ValueKind == JsonValueKind.Null)
+        {
+            throw new JsonException("Invalid entity: \"parents\" is missing or null.");
+        }
+
+        if (attributesElement is null || attributesElement.Value.ValueKind == JsonValueKind.Null)
+        {
+            throw new JsonException("Invalid entity: \"attrs\" is missing or null.");
+        }
+
+        if (tagsElement is not null && tagsElement.Value.ValueKind == JsonValueKind.Null)
+        {
+            throw new JsonException("Invalid entity: \"tags\" is null.");
+        }
+
+        EntityUid uid = EntityUidJsonConverter.ReadElement(uidElement.Value);
+        EntityUidSet parents = ReadParents(parentsElement.Value);
+        CedarRecord attributes = ReadRecord(attributesElement.Value, "attrs");
+        CedarRecord tags = tagsElement is null
+            ? new CedarRecord()
+            : ReadRecord(tagsElement.Value, "tags");
 
         return new Entity(uid, parents, attributes, tags);
     }

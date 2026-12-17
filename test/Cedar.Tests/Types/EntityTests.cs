@@ -156,20 +156,34 @@ public sealed class EntityTests
     }
 
     [Fact]
-    public void MissingParentsDefaultToEmpty()
+    public void JsonDeserializeRejectsMissingParents()
     {
-        Entity entity = CedarJson.DeserializeEntity("{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"attrs\":{},\"tags\":{}}");
-
-        Assert.Empty(entity.Parents);
+        Assert.Throws<JsonException>(() => CedarJson.DeserializeEntity(
+            "{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"attrs\":{},\"tags\":{}}"));
     }
 
     [Fact]
-    public void MissingAttrsAndTagsDefaultToEmpty()
+    public void JsonDeserializeRejectsMissingAttrs()
     {
-        Entity entity = CedarJson.DeserializeEntity("{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[]}");
+        Assert.Throws<JsonException>(() => CedarJson.DeserializeEntity(
+            "{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[]}"));
+    }
 
+    [Fact]
+    public void JsonDeserializeAllowsMissingTags()
+    {
+        Entity entity = CedarJson.DeserializeEntity("{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[],\"attrs\":{}}");
+
+        Assert.Empty(entity.Parents);
         Assert.Empty(entity.Attributes);
         Assert.Empty(entity.Tags);
+    }
+
+    [Fact]
+    public void JsonDeserializeRejectsDuplicateEntityMember()
+    {
+        Assert.Throws<JsonException>(() => CedarJson.DeserializeEntity(
+            "{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"uid\":{\"type\":\"User\",\"id\":\"bob\"},\"attrs\":{}}"));
     }
 
     [Fact]
