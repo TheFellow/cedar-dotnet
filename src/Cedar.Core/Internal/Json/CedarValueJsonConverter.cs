@@ -1,5 +1,7 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Cedar.Types;
@@ -98,6 +100,7 @@ internal sealed class CedarValueJsonConverter : JsonConverter<ICedarData>
                 writer.WriteNumberValue(integer.Value);
                 break;
             case CedarString text:
+                EnsureWellFormedUtf16(text.Value, "String value");
                 writer.WriteStringValue(text.Value);
                 break;
             case CedarDecimal decimalValue:
@@ -136,6 +139,7 @@ internal sealed class CedarValueJsonConverter : JsonConverter<ICedarData>
                 writer.WriteStartObject();
                 foreach ((CedarString key, ICedarData item) in record)
                 {
+                    EnsureWellFormedUtf16(key.Value, "Record key");
                     writer.WritePropertyName(key.Value);
                     WriteValue(writer, item, options);
                 }
@@ -147,6 +151,21 @@ internal sealed class CedarValueJsonConverter : JsonConverter<ICedarData>
                 break;
             default:
                 throw new JsonException($"Unsupported Cedar JSON type '{value.GetType().FullName}'.");
+        }
+    }
+
+    private static void EnsureWellFormedUtf16(string text, string what)
+    {
+        ReadOnlySpan<char> remaining = text;
+        while (!remaining.IsEmpty)
+        {
+            OperationStatus status = Rune.DecodeFromUtf16(remaining, out _, out int charsConsumed);
+            if (status != OperationStatus.Done)
+            {
+                throw new JsonException($"{what} contains ill-formed UTF-16 text.");
+            }
+
+            remaining = remaining[charsConsumed..];
         }
     }
 

@@ -45,7 +45,23 @@ internal static class CedarData
 
     public static int CompareKeys(CedarString left, CedarString right)
     {
-        return StringComparer.Ordinal.Compare(left.Value, right.Value);
+        return CompareCodePoints(left.Value, right.Value);
+    }
+
+    internal static int CompareCodePoints(string left, string right)
+    {
+        int length = Math.Min(left.Length, right.Length);
+        for (int index = 0; index < length; index++)
+        {
+            char leftCharacter = left[index];
+            char rightCharacter = right[index];
+            if (leftCharacter != rightCharacter)
+            {
+                return FixUp(leftCharacter).CompareTo(FixUp(rightCharacter));
+            }
+        }
+
+        return left.Length.CompareTo(right.Length);
     }
 
     public static IReadOnlyList<ICedarData> SortValues(IEnumerable<ICedarData> values)
@@ -53,5 +69,12 @@ internal static class CedarData
         List<ICedarData> sorted = [.. values];
         sorted.Sort(CompareCanonical);
         return sorted;
+    }
+
+    private static int FixUp(char character)
+    {
+        // Move surrogate code units above U+E000-U+FFFF so ordinal comparison at
+        // the first differing UTF-16 unit has the same order as Unicode code points.
+        return character >= 0xE000 ? character - 0x800 : character >= 0xD800 ? character + 0x2000 : character;
     }
 }

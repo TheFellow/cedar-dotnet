@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text;
 using System.Text.Json;
 using Cedar.Tests.TestSupport;
 using Cedar.Types;
@@ -318,5 +321,141 @@ public sealed class ValueJsonTests
         string json = CedarJson.SerializeData(record);
 
         Assert.Equal("{\"ak\":\"av\",\"bk\":\"bv\",\"ck\":\"cv\"}", json);
+    }
+
+    [Fact]
+    public void Serialize_RecordKeysAreSortedByUtf8Bytes()
+    {
+        CedarRecord record = new(new RecordMap
+        {
+            [new CedarString("b")] = new CedarLong(1),
+            [new CedarString("a")] = new CedarLong(2),
+            [new CedarString("B")] = new CedarLong(3),
+            [new CedarString("A")] = new CedarLong(4),
+            [new CedarString("aa")] = new CedarLong(5),
+            [new CedarString("a\u0000")] = new CedarLong(6),
+            [new CedarString("")] = new CedarLong(7),
+            [new CedarString("_")] = new CedarLong(8),
+            [new CedarString("\t")] = new CedarLong(9),
+            [new CedarString("\u001f")] = new CedarLong(10),
+            [new CedarString("\"")] = new CedarLong(11),
+            [new CedarString("\\")] = new CedarLong(12),
+            [new CedarString("~")] = new CedarLong(13),
+            [new CedarString("\u007f")] = new CedarLong(14),
+            [new CedarString("e\u0301")] = new CedarLong(15),
+            [new CedarString("\u00e9")] = new CedarLong(16),
+            [new CedarString("\u00ff")] = new CedarLong(17),
+            [new CedarString("\u0100")] = new CedarLong(18),
+            [new CedarString("\u2028")] = new CedarLong(19),
+            [new CedarString("\u4e2d")] = new CedarLong(20),
+            [new CedarString("\ue000")] = new CedarLong(21),
+            [new CedarString("\ufffd")] = new CedarLong(22),
+            [new CedarString("\U0001F600")] = new CedarLong(23),
+            [new CedarString("\U0010FFFF")] = new CedarLong(24)
+        });
+        string[] expectedKeys =
+        [
+            "", "\t", "\u001f", "\"", "A", "B", "\\", "_", "a", "a\u0000", "aa", "b",
+            "e\u0301", "~", "\u007f", "\u00e9", "\u00ff", "\u0100", "\u2028", "\u4e2d",
+            "\ue000", "\ufffd", "\U0001F600", "\U0010FFFF"
+        ];
+        long[] expectedValues =
+        [
+            7, 9, 10, 11, 4, 3, 12, 8, 2, 6, 5, 1,
+            15, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24
+        ];
+
+        string json = CedarJson.SerializeData(record);
+        using JsonDocument document = JsonDocument.Parse(json);
+        JsonProperty[] properties = document.RootElement.EnumerateObject().ToArray();
+
+        Assert.Equal(expectedKeys, record.Keys.Select(static key => key.Value));
+        Assert.Equal(expectedKeys.Length, properties.Length);
+        for (int index = 0; index < properties.Length; index++)
+        {
+            Assert.Equal(expectedKeys[index], properties[index].Name);
+            Assert.Equal(expectedValues[index], properties[index].Value.GetInt64());
+        }
+    }
+
+    [Fact]
+    public void Serialize_NestedRecordKeysAreSorted()
+    {
+        CedarRecord record = new(new RecordMap
+        {
+            [new CedarString("y")] = new CedarRecord(new RecordMap
+            {
+                [new CedarString("a")] = new CedarLong(0),
+                [new CedarString("d")] = new CedarLong(3),
+                [new CedarString("b")] = new CedarLong(1),
+                [new CedarString("c")] = new CedarLong(2)
+            }),
+            [new CedarString("x")] = new CedarSet(new CedarRecord(new RecordMap
+            {
+                [new CedarString("f")] = new CedarLong(5),
+                [new CedarString("e")] = new CedarLong(4),
+                [new CedarString("z")] = new CedarLong(6)
+            }))
+        });
+
+        Assert.Equal("{\"x\":[{\"e\":4,\"f\":5,\"z\":6}],\"y\":{\"a\":0,\"b\":1,\"c\":2,\"d\":3}}", CedarJson.SerializeData(record));
+    }
+
+    [Fact]
+    public void Serialize_RecordWithIllFormedKey_Throws()
+    {
+        CedarRecord record = new(new RecordMap
+        {
+            [new CedarString("\uDE01")] = CedarBool.False
+        });
+
+        Assert.ThrowsAny<JsonException>(() => CedarJson.SerializeData(record));
+    }
+
+    [Fact]
+    public void Serialize_IllFormedStringValueInRecord_Throws()
+    {
+        CedarRecord record = new(new RecordMap
+        {
+            [new CedarString("value")] = new CedarString("\uD800")
+        });
+
+        Assert.ThrowsAny<JsonException>(() => CedarJson.SerializeData(record));
+    }
+
+    [Fact]
+    public void Serialize_IllFormedStringValueInSet_Throws()
+    {
+        CedarSet set = new(new CedarString("\uD800"));
+
+        Assert.ThrowsAny<JsonException>(() => CedarJson.SerializeData(set));
+    }
+
+    [Fact]
+    public void Serialize_SurrogatePairKeyAndValue_RoundTrip()
+    {
+        CedarRecord record = new(new RecordMap
+        {
+            [new CedarString("\U0001F600")] = new CedarString("\U0010FFFF")
+        });
+
+        ICedarData roundTripped = CedarJson.DeserializeData(CedarJson.SerializeData(record));
+
+        CedarAssert.Equal(record, Assert.IsType<CedarRecord>(roundTripped));
+    }
+
+    [Fact]
+    public void Deserialize_RecordDuplicateKey_Throws()
+    {
+        Assert.ThrowsAny<JsonException>(() => CedarJson.DeserializeData("{\"a\":1,\"a\":2}"));
+    }
+
+    [Fact]
+    public void Deserialize_RecordInvalidUtf8Key_Throws()
+    {
+        byte[] json = Encoding.UTF8.GetBytes("{\"?\":1}");
+        json[Array.IndexOf(json, (byte)'?')] = 0xFF;
+
+        Assert.ThrowsAny<JsonException>(() => JsonSerializer.Deserialize<ICedarData>(json, CedarJson.CreateOptions()));
     }
 }

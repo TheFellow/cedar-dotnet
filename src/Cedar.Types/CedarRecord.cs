@@ -33,7 +33,7 @@ public sealed record CedarRecord : CedarValue, IEnumerable<KeyValuePair<CedarStr
         }
 
         _orderedEntries = [.. _entries];
-        System.Array.Sort(_orderedEntries, static (a, b) => StringComparer.Ordinal.Compare(a.Key.Value, b.Key.Value));
+        System.Array.Sort(_orderedEntries, static (a, b) => CedarData.CompareKeys(a.Key, b.Key));
     }
 
     public int Count => _entries.Count;
