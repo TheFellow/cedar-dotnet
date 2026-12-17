@@ -10,6 +10,13 @@ namespace Cedar.Core.Internal.Json;
 
 internal sealed class CedarValueJsonConverter : JsonConverter<ICedarData>
 {
+    // A record with one of these keys could be read back as an escaped value instead.
+    private static readonly CedarString[] ReservedRecordKeys =
+    [
+        new CedarString("__entity"),
+        new CedarString("__extn")
+    ];
+
     public override ICedarData Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         using JsonDocument document = JsonDocument.ParseValue(ref reader);
@@ -136,6 +143,14 @@ internal sealed class CedarValueJsonConverter : JsonConverter<ICedarData>
                 writer.WriteEndArray();
                 break;
             case CedarRecord record:
+                foreach (CedarString reserved in ReservedRecordKeys)
+                {
+                    if (record.TryGetValue(reserved, out _))
+                    {
+                        throw new JsonException($"Record uses reserved key \"{reserved.Value}\".");
+                    }
+                }
+
                 writer.WriteStartObject();
                 foreach ((CedarString key, ICedarData item) in record)
                 {

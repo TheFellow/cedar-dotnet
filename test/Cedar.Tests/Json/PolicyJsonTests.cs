@@ -42,6 +42,24 @@ public sealed class PolicyJsonTests
     }
 
     [Fact]
+    public void MarshalJson_ValueRecordWithReservedKey_Throws()
+    {
+        CedarRecord record = new(new RecordMap
+        {
+            [new CedarString("__entity")] = new CedarRecord(new RecordMap
+            {
+                [new CedarString("type")] = new CedarString("User"),
+                [new CedarString("id")] = new CedarString("bob")
+            })
+        });
+        Policy policy = new(CedarAst.Permit()
+            .When(Variables.Context().Access("s").Equal(Value(record)))
+            .Ast);
+
+        Assert.ThrowsAny<JsonException>(() => policy.MarshalJson());
+    }
+
+    [Fact]
     public void UnmarshalJson_ScopeEqWithoutEntityThrowsJsonException()
     {
         const string json = """

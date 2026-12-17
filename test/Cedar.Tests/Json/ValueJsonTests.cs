@@ -42,7 +42,7 @@ public sealed class ValueJsonTests
     }
 
     [Fact]
-    public void RoundTrip_RecordWithSentinelLikeKeys_PreservesKeys()
+    public void Serialize_RecordWithBothReservedKeys_Throws()
     {
         CedarRecord original = new(new RecordMap
         {
@@ -50,13 +50,7 @@ public sealed class ValueJsonTests
             [new CedarString("__extn")] = new CedarString("extn-literal")
         });
 
-        ICedarData roundTripped = CedarJson.DeserializeData(CedarJson.SerializeData(original));
-
-        CedarRecord record = Assert.IsType<CedarRecord>(roundTripped);
-        Assert.True(record.TryGetValue(new CedarString("__entity"), out ICedarData entityValue));
-        Assert.True(record.TryGetValue(new CedarString("__extn"), out ICedarData extnValue));
-        Assert.Equal(new CedarString("entity-literal"), Assert.IsType<CedarString>(entityValue));
-        Assert.Equal(new CedarString("extn-literal"), Assert.IsType<CedarString>(extnValue));
+        Assert.ThrowsAny<JsonException>(() => CedarJson.SerializeData(original));
     }
 
     [Fact]
@@ -149,6 +143,24 @@ public sealed class ValueJsonTests
 
         Assert.Equal(1, record.Count);
         Assert.True(record.TryGetValue(new CedarString(key), out _));
+    }
+
+    [Theory]
+    [InlineData("{\"__extn\":{\"fn\":1,\"arg\":\"1.2.3.4\"}}")]
+    [InlineData("{\"__entity\":1}")]
+    [InlineData("{\"__entity\":{\"id\":\"alice\"}}")]
+    [InlineData("{\"__entity\":{\"type\":\"User\"}}")]
+    [InlineData("{\"__entity\":{\"type\":1,\"id\":\"alice\"}}")]
+    [InlineData("{\"__entity\":{\"type\":\"User\",\"id\":1}}")]
+    [InlineData("{\"__extn\":1}")]
+    [InlineData("{\"__extn\":{\"arg\":\"1.2.3.4\"}}")]
+    [InlineData("{\"__extn\":{\"fn\":\"ip\"}}")]
+    [InlineData("{\"__entity\":{\"type\":\"User\",\"id\":\"alice\"},\"extra\":\"stuff\"}")]
+    public void DeserializedRecordWithReservedKey_SerializeThrows(string json)
+    {
+        CedarRecord record = Assert.IsType<CedarRecord>(CedarJson.DeserializeData(json));
+
+        Assert.ThrowsAny<JsonException>(() => CedarJson.SerializeData(record));
     }
 
     [Fact]
@@ -321,6 +333,79 @@ public sealed class ValueJsonTests
         string json = CedarJson.SerializeData(record);
 
         Assert.Equal("{\"ak\":\"av\",\"bk\":\"bv\",\"ck\":\"cv\"}", json);
+    }
+
+    [Theory]
+    [InlineData("entity")]
+    [InlineData("extension")]
+    [InlineData("with-other-key")]
+    [InlineData("nested-record")]
+    [InlineData("set")]
+    [InlineData("entity-attributes")]
+    [InlineData("entity-tags")]
+    [InlineData("entity-map")]
+    public void Serialize_RecordWithReservedKeyInContainer_Throws(string container)
+    {
+        CedarRecord entityPayload = new(new RecordMap
+        {
+            [new CedarString("type")] = new CedarString("User"),
+            [new CedarString("id")] = new CedarString("bob")
+        });
+        CedarRecord entityEscape = new(new RecordMap
+        {
+            [new CedarString("__entity")] = entityPayload
+        });
+        EntityUid uid = new(new EntityType("User"), new CedarString("alice"));
+        Entity entity = new(uid, new EntityUidSet(), entityEscape, new CedarRecord());
+
+        Action serialize = container switch
+        {
+            "entity" => () => CedarJson.SerializeData(entityEscape),
+            "extension" => () => CedarJson.SerializeData(new CedarRecord(new RecordMap
+            {
+                [new CedarString("__extn")] = new CedarRecord(new RecordMap
+                {
+                    [new CedarString("fn")] = new CedarString("ip"),
+                    [new CedarString("arg")] = new CedarString("127.0.0.1")
+                })
+            })),
+            "with-other-key" => () => CedarJson.SerializeData(new CedarRecord(new RecordMap
+            {
+                [new CedarString("tier")] = new CedarString("guest"),
+                [new CedarString("__entity")] = entityPayload
+            })),
+            "nested-record" => () => CedarJson.SerializeData(new CedarRecord(new RecordMap
+            {
+                [new CedarString("session")] = entityEscape
+            })),
+            "set" => () => CedarJson.SerializeData(new CedarSet(entityEscape)),
+            "entity-attributes" => () => CedarJson.SerializeEntity(entity),
+            "entity-tags" => () => CedarJson.SerializeEntity(entity with
+            {
+                Attributes = new CedarRecord(),
+                Tags = entityEscape
+            }),
+            "entity-map" => () => CedarJson.SerializeEntityMap(new EntityMap([entity])),
+            _ => throw new ArgumentOutOfRangeException(nameof(container), container, null)
+        };
+
+        Assert.ThrowsAny<JsonException>(serialize);
+    }
+
+    [Fact]
+    public void Serialize_RecordWithSimilarReservedKeys_Succeeds()
+    {
+        CedarRecord record = new(new RecordMap
+        {
+            [new CedarString("__ENTITY")] = new CedarLong(1),
+            [new CedarString("__entity ")] = new CedarLong(2),
+            [new CedarString("_entity")] = new CedarLong(3),
+            [new CedarString("entity")] = new CedarLong(4)
+        });
+
+        Assert.Equal(
+            "{\"__ENTITY\":1,\"__entity \":2,\"_entity\":3,\"entity\":4}",
+            CedarJson.SerializeData(record));
     }
 
     [Fact]
