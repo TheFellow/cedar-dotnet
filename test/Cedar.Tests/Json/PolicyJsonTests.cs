@@ -59,6 +59,24 @@ public sealed class PolicyJsonTests
     }
 
     [Fact]
+    public void MarshalJson_ActionInSetOneEntity_WritesEntity()
+    {
+        EntityUid uid = new(new EntityType("T"), new CedarString("42"));
+
+        Assert.Equal(
+            "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"in\",\"entity\":{\"type\":\"T\",\"id\":\"42\"}},\"resource\":{\"op\":\"All\"},\"conditions\":[]}",
+            new Policy(CedarAst.Permit().ActionInSet(uid).Ast).MarshalJson());
+    }
+
+    [Fact]
+    public void MarshalJson_ActionInSetEmpty_WritesEmptyEntities()
+    {
+        Assert.Equal(
+            "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"in\",\"entities\":[]},\"resource\":{\"op\":\"All\"},\"conditions\":[]}",
+            new Policy(CedarAst.Permit().ActionInSet().Ast).MarshalJson());
+    }
+
+    [Fact]
     public void MarshalJson_ScopeIsIn_WritesEntityWrapper()
     {
         EntityUid parent = new(new EntityType("P"), new CedarString("42"));
@@ -303,6 +321,25 @@ public sealed class PolicyJsonTests
         Policy policy = Policy.UnmarshalJson(json);
 
         Assert.NotNull(policy);
+    }
+
+    [Fact]
+    public void UnmarshalJson_ActionScopeInWithOneEntityList_DeserializesInSet()
+    {
+        const string json = "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"in\",\"entities\":[{\"type\":\"T\",\"id\":\"42\"}]},\"resource\":{\"op\":\"All\"}}";
+
+        Policy policy = Policy.UnmarshalJson(json);
+        ScopeInSet set = Assert.IsType<ScopeInSet>(policy.Ast.ActionScope);
+        string remarshaled = policy.MarshalJson();
+
+        Assert.Equal(
+            new EntityUid(new EntityType("T"), new CedarString("42")),
+            Assert.Single(set.Entities));
+        Assert.Contains(
+            "\"action\":{\"op\":\"in\",\"entity\":{\"type\":\"T\",\"id\":\"42\"}}",
+            remarshaled,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("\"entities\"", remarshaled, StringComparison.Ordinal);
     }
 
     [Fact]

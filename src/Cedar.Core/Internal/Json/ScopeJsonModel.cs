@@ -48,6 +48,12 @@ internal sealed record ScopeJsonModel
                 Op = "in",
                 Entity = EntityUidJsonModel.FromEntity(@in.Entity)
             },
+            // As in Rust Cedar, a set with one entity is written as that entity.
+            ScopeInSet { Entities.Length: 1 } single => new ScopeJsonModel
+            {
+                Op = "in",
+                Entity = EntityUidJsonModel.FromEntity(single.Entities[0])
+            },
             ScopeInSet inSet => new ScopeJsonModel
             {
                 Op = "in",
