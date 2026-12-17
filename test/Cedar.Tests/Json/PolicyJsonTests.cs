@@ -89,9 +89,89 @@ public sealed class PolicyJsonTests
     [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"in\",\"entities\":[]},\"resource\":{\"op\":\"All\"},\"conditions\":[]}")]
     [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"is\",\"entity_type\":\"T\",\"in\":{\"entity\":{\"type\":\"P\",\"id\":\"42\"}}},\"conditions\":[]}")]
     [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[],\"annotations\":{\"key\":\"value\"}}")]
+    [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[{\"kind\":\"when\",\"body\":{\"Value\":{\"__extn\":{\"fn\":\"decimal\",\"arg\":\"42.24\"}}}}]}")]
+    [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[{\"kind\":\"when\",\"body\":{\"Value\":{\"__extn\":{\"fn\":\"ip\",\"arg\":\"10.0.0.42/8\"}}}}]}")]
+    [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[{\"kind\":\"when\",\"body\":{\"Value\":{\"__extn\":{\"fn\":\"datetime\",\"arg\":\"1970-01-01T00:00:01.000Z\"}}}}]}")]
+    [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[{\"kind\":\"when\",\"body\":{\"Value\":{\"__extn\":{\"fn\":\"duration\",\"arg\":\"1s\"}}}}]}")]
+    [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[{\"kind\":\"when\",\"body\":{\"Value\":{\"ips\":[{\"__extn\":{\"fn\":\"ip\",\"arg\":\"10.0.0.42/8\"}}]}}}]}")]
+    [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[{\"kind\":\"when\",\"body\":{\"isInRange\":[{\"Value\":{\"__extn\":{\"fn\":\"ip\",\"arg\":\"10.0.0.43\"}}},{\"Value\":{\"__extn\":{\"fn\":\"ip\",\"arg\":\"10.0.0.42/8\"}}}]}}]}")]
     public void UnmarshalJson_CanonicalPolicyJson_RoundTripsExactly(string json)
     {
         Assert.Equal(json, Policy.UnmarshalJson(json).MarshalJson());
+    }
+
+    [Fact]
+    public void UnmarshalJson_DecimalExtensionValue_IsCedarDecimal()
+    {
+        NodeValue node = UnmarshalConditionValueNode("""{"__extn":{"fn":"decimal","arg":"42.24"}}""");
+
+        Assert.Equal(CedarDecimal.Parse("42.24"), Assert.IsType<CedarDecimal>(node.Value));
+    }
+
+    [Fact]
+    public void UnmarshalJson_IpExtensionValue_IsCedarIpAddress()
+    {
+        NodeValue node = UnmarshalConditionValueNode("""{"__extn":{"fn":"ip","arg":"10.0.0.42/8"}}""");
+
+        Assert.Equal(CedarIpAddress.Parse("10.0.0.42/8"), Assert.IsType<CedarIpAddress>(node.Value));
+    }
+
+    [Fact]
+    public void UnmarshalJson_DatetimeExtensionValue_IsCedarDatetime()
+    {
+        NodeValue node = UnmarshalConditionValueNode("""{"__extn":{"fn":"datetime","arg":"1970-01-01T00:00:01.000Z"}}""");
+
+        Assert.Equal(CedarDatetime.Parse("1970-01-01T00:00:01.000Z"), Assert.IsType<CedarDatetime>(node.Value));
+    }
+
+    [Fact]
+    public void UnmarshalJson_DurationExtensionValue_IsCedarDuration()
+    {
+        NodeValue node = UnmarshalConditionValueNode("""{"__extn":{"fn":"duration","arg":"1s"}}""");
+
+        Assert.Equal(CedarDuration.Parse("1s"), Assert.IsType<CedarDuration>(node.Value));
+    }
+
+    [Fact]
+    public void MarshalJson_AstExtensionValues_WriteExtnValueForm()
+    {
+        string decimalJson = new Policy(CedarAst.Permit().When(Values.Decimal("42.24")).Ast).MarshalJson();
+        string ipJson = new Policy(CedarAst.Permit().When(Values.IpAddr("10.0.0.42/8")).Ast).MarshalJson();
+
+        Assert.Contains("\"body\":{\"Value\":{\"__extn\":{\"fn\":\"decimal\",\"arg\":\"42.24\"}}}", decimalJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"decimal\":[", decimalJson, StringComparison.Ordinal);
+        Assert.Contains("\"body\":{\"Value\":{\"__extn\":{\"fn\":\"ip\",\"arg\":\"10.0.0.42/8\"}}}", ipJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"ip\":[", ipJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnmarshalJson_ExtensionValueInSetAndRecord_PreservesValueType()
+    {
+        NodeValue node = UnmarshalConditionValueNode("""{"ips":[{"__extn":{"fn":"ip","arg":"10.0.0.42/8"}}]}""");
+
+        CedarRecord record = Assert.IsType<CedarRecord>(node.Value);
+        CedarSet ips = Assert.IsType<CedarSet>(record[new CedarString("ips")]);
+        Assert.Equal(1, ips.Count);
+        Assert.True(ips.Contains(CedarIpAddress.Parse("10.0.0.42/8")));
+    }
+
+    [Fact]
+    public void UnmarshalJson_IsInRangeWithExtensionValues_PreservesValueArguments()
+    {
+        Policy policy = UnmarshalPolicyWithConditionBody("""
+            {
+              "isInRange": [
+                { "Value": { "__extn": { "fn": "ip", "arg": "10.0.0.43" } } },
+                { "Value": { "__extn": { "fn": "ip", "arg": "10.0.0.42/8" } } }
+              ]
+            }
+            """);
+
+        NodeExtensionCall call = Assert.IsType<NodeExtensionCall>(Assert.Single(policy.Ast.Conditions));
+        Assert.Equal("isInRange", call.Name.Value);
+        Assert.Equal(2, call.Args.Length);
+        Assert.Equal(CedarIpAddress.Parse("10.0.0.43"), Assert.IsType<CedarIpAddress>(Assert.IsType<NodeValue>(call.Args[0]).Value));
+        Assert.Equal(CedarIpAddress.Parse("10.0.0.42/8"), Assert.IsType<CedarIpAddress>(Assert.IsType<NodeValue>(call.Args[1]).Value));
     }
 
     [Fact]
@@ -322,6 +402,7 @@ public sealed class PolicyJsonTests
     [InlineData("likeMissingPattern", "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[{\"kind\":\"when\",\"body\":{\"like\":{\"left\":{\"Var\":\"principal\"}}}}]}", null, null)]
     [InlineData("likeNullPattern", "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[{\"kind\":\"when\",\"body\":{\"like\":{\"left\":{\"Var\":\"principal\"},\"pattern\":null}}}]}", null, null)]
     [InlineData("actionScopeEntityAndNullEntities", "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"in\",\"entity\":{\"type\":\"Action\",\"id\":\"a\"},\"entities\":null},\"resource\":{\"op\":\"All\"}}", "$.action.entities", "must not be null")]
+    [InlineData("conditionMissingBody", "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[{\"kind\":\"when\"}]}", null, "body")]
     public void UnmarshalJson_RejectsNullOrMissingPolicyMembers(
         string name,
         string json,
@@ -340,6 +421,16 @@ public sealed class PolicyJsonTests
         {
             Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void UnmarshalJson_ConditionMissingBody_DoesNotReportUnknownExtension()
+    {
+        const string json = "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[{\"kind\":\"when\"}]}";
+
+        JsonException exception = Assert.Throws<JsonException>(() => Policy.UnmarshalJson(json));
+
+        Assert.DoesNotContain("is not a known extension function or method", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
