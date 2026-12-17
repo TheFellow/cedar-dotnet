@@ -10,6 +10,11 @@ namespace Cedar.Core;
 
 public sealed class PolicySet : IPolicyIterator
 {
+    private static readonly JsonElement EmptyObject = JsonElement.Parse("{}");
+    private static readonly JsonElement EmptyArray = JsonElement.Parse("[]");
+    private static readonly JsonSerializerOptions PolicySetDecodeOptions =
+        new(PolicyJsonSerializerOptions.Instance) { AllowDuplicateProperties = false };
+
     private readonly ConcurrentDictionary<PolicyId, Policy> _policies;
 
     public PolicySet()
@@ -97,7 +102,7 @@ public sealed class PolicySet : IPolicyIterator
 
     public string MarshalJson()
     {
-        SortedDictionary<string, PolicyJsonModel> models = new(StringComparer.Ordinal);
+        SortedDictionary<string, PolicyJsonModel?> models = new(StringComparer.Ordinal);
         foreach (KeyValuePair<PolicyId, Policy> entry in _policies)
         {
             models[entry.Key.Value] = PolicyJsonModel.FromAst(entry.Value.Ast);
@@ -105,7 +110,9 @@ public sealed class PolicySet : IPolicyIterator
 
         PolicySetJsonModel payload = new()
         {
-            StaticPolicies = models
+            StaticPolicies = models,
+            Templates = EmptyObject,
+            TemplateLinks = EmptyArray
         };
 
         return JsonSerializer.Serialize(payload, PolicyJsonSerializerOptions.Instance);
@@ -166,13 +173,14 @@ public sealed class PolicySet : IPolicyIterator
     {
         ArgumentException.ThrowIfNullOrEmpty(json);
 
-        PolicySetJsonModel payload = JsonSerializer.Deserialize<PolicySetJsonModel>(json, PolicyJsonSerializerOptions.Instance)
+        PolicySetJsonModel payload = JsonSerializer.Deserialize<PolicySetJsonModel>(json, PolicySetDecodeOptions)
             ?? throw new JsonException("Policy set JSON deserialized to null.");
+        payload.Validate();
 
         PolicySet set = new();
-        foreach (KeyValuePair<string, PolicyJsonModel> entry in payload.StaticPolicies)
+        foreach (KeyValuePair<string, PolicyJsonModel?> entry in payload.StaticPolicies!)
         {
-            set.Add(new PolicyId(entry.Key), new Policy(entry.Value.ToAst()));
+            set.Add(new PolicyId(entry.Key), new Policy(entry.Value!.ToAst()));
         }
 
         return set;

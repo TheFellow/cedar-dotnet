@@ -13,6 +13,12 @@ namespace Cedar.Tests.Json;
 public sealed class PolicyJsonTests
 {
     [Fact]
+    public void UnmarshalJson_NullPolicyThrows()
+    {
+        Assert.Throws<JsonException>(() => Policy.UnmarshalJson("null"));
+    }
+
+    [Fact]
     public void MarshalJson_OmitsNullOptionalScopeFieldsAnnotationsAndConditions()
     {
         Policy policy = new(CedarAst.Permit().Ast);
