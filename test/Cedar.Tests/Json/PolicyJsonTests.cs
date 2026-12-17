@@ -59,6 +59,17 @@ public sealed class PolicyJsonTests
     }
 
     [Fact]
+    public void MarshalJson_ScopeIsIn_WritesEntityWrapper()
+    {
+        EntityUid parent = new(new EntityType("P"), new CedarString("42"));
+        Policy policy = new(CedarAst.Permit().ResourceIsIn("T", parent).Ast);
+
+        string json = policy.MarshalJson();
+
+        Assert.Contains("\"in\":{\"entity\":{\"type\":\"P\",\"id\":\"42\"}}", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void UnmarshalJson_MissingConditions_DecodesAsNoConditions()
     {
         const string json = "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"}}";
@@ -76,7 +87,7 @@ public sealed class PolicyJsonTests
     [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"==\",\"entity\":{\"type\":\"T\",\"id\":\"42\"}},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[]}")]
     [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"is\",\"entity_type\":\"T\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[]}")]
     [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"in\",\"entities\":[]},\"resource\":{\"op\":\"All\"},\"conditions\":[]}")]
-    [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"is\",\"entity_type\":\"T\",\"in\":{\"type\":\"P\",\"id\":\"42\"}},\"conditions\":[]}")]
+    [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"is\",\"entity_type\":\"T\",\"in\":{\"entity\":{\"type\":\"P\",\"id\":\"42\"}}},\"conditions\":[]}")]
     [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[],\"annotations\":{\"key\":\"value\"}}")]
     public void UnmarshalJson_CanonicalPolicyJson_RoundTripsExactly(string json)
     {
@@ -258,6 +269,16 @@ public sealed class PolicyJsonTests
     }
 
     [Fact]
+    public void UnmarshalJson_ScopeIsWithNullIn_DeserializesIsScope()
+    {
+        const string json = "{\"effect\":\"permit\",\"principal\":{\"op\":\"is\",\"entity_type\":\"T\",\"in\":null},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"}}";
+
+        Policy policy = Policy.UnmarshalJson(json);
+
+        Assert.IsType<ScopeIs>(policy.Ast.PrincipalScope);
+    }
+
+    [Fact]
     public void UnmarshalJson_PrincipalScopeIsIn_DeserializesIsInScope()
     {
         const string json = """
@@ -266,7 +287,7 @@ public sealed class PolicyJsonTests
               "principal": {
                 "op": "is",
                 "entity_type": "Admin",
-                "in": { "type": "Group", "id": "admins" }
+                "in": { "entity": { "type": "Group", "id": "admins" } }
               },
               "action": { "op": "All" },
               "resource": { "op": "All" }
@@ -287,6 +308,38 @@ public sealed class PolicyJsonTests
         JsonException exception = Assert.Throws<JsonException>(() => Policy.UnmarshalJson(json));
 
         Assert.Contains("must include 'entity_type'", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("nullAnnotations", "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"annotations\":null}", "$.annotations", "must not be null")]
+    [InlineData("nullConditions", "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":null}", "$.conditions", "must not be null")]
+    [InlineData("actionScopeInNullEntities", "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"in\",\"entities\":null},\"resource\":{\"op\":\"All\"}}", "$.action.entities", "must not be null")]
+    [InlineData("principalScopeIsInMissingEntity", "{\"effect\":\"permit\",\"principal\":{\"op\":\"is\",\"entity_type\":\"T\",\"in\":{}},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"}}", null, "missing or null 'entity'")]
+    [InlineData("principalScopeIsInNullEntity", "{\"effect\":\"permit\",\"principal\":{\"op\":\"is\",\"entity_type\":\"T\",\"in\":{\"entity\":null}},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"}}", null, "missing or null 'entity'")]
+    [InlineData("unknownScopeIsInMember", "{\"effect\":\"permit\",\"principal\":{\"op\":\"is\",\"entity_type\":\"T\",\"in\":{\"entity\":{\"type\":\"P\",\"id\":\"42\"},\"x\":1}},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"}}", null, null)]
+    [InlineData("hasMissingAttr", "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[{\"kind\":\"when\",\"body\":{\"has\":{\"left\":{\"Var\":\"principal\"}}}}]}", null, null)]
+    [InlineData("accessNullAttr", "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[{\"kind\":\"when\",\"body\":{\".\":{\"left\":{\"Var\":\"principal\"},\"attr\":null}}}]}", null, null)]
+    [InlineData("likeMissingPattern", "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[{\"kind\":\"when\",\"body\":{\"like\":{\"left\":{\"Var\":\"principal\"}}}}]}", null, null)]
+    [InlineData("likeNullPattern", "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[{\"kind\":\"when\",\"body\":{\"like\":{\"left\":{\"Var\":\"principal\"},\"pattern\":null}}}]}", null, null)]
+    [InlineData("actionScopeEntityAndNullEntities", "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"in\",\"entity\":{\"type\":\"Action\",\"id\":\"a\"},\"entities\":null},\"resource\":{\"op\":\"All\"}}", "$.action.entities", "must not be null")]
+    public void UnmarshalJson_RejectsNullOrMissingPolicyMembers(
+        string name,
+        string json,
+        string? expectedPath,
+        string? expectedMessage)
+    {
+        JsonException exception = Assert.Throws<JsonException>(() => Policy.UnmarshalJson(json));
+
+        Assert.False(string.IsNullOrEmpty(name));
+        if (expectedPath is not null)
+        {
+            Assert.Equal(expectedPath, exception.Path);
+        }
+
+        if (expectedMessage is not null)
+        {
+            Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
+        }
     }
 
     [Theory]
@@ -345,7 +398,7 @@ public sealed class PolicyJsonTests
               "resource": {
                 "op": "is",
                 "entity_type": "Doc",
-                "in": { "__entity": { "type": "Folder", "id": "f" } }
+                "in": { "entity": { "__entity": { "type": "Folder", "id": "f" } } }
               }
             }
             """;
@@ -1224,6 +1277,16 @@ public sealed class PolicyJsonTests
         NodeIs node = Assert.IsType<NodeIs>(Assert.Single(policy.Ast.Conditions));
         Assert.IsType<NodeVariable>(node.Left);
         Assert.Equal("T", node.EntityType.Value);
+    }
+
+    [Fact]
+    public void UnmarshalJson_IsExpressionWithNullIn_DeserializesAsNodeIs()
+    {
+        const string bodyJson = "{ \"is\": { \"left\": { \"Var\": \"principal\" }, \"entity_type\": \"T\", \"in\": null } }";
+
+        Policy policy = UnmarshalPolicyWithConditionBody(bodyJson);
+
+        Assert.IsType<NodeIs>(Assert.Single(policy.Ast.Conditions));
     }
 
     [Theory]

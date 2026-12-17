@@ -24,11 +24,12 @@ internal sealed record ScopeJsonModel
 
     [JsonPropertyName("entities")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(NonNullJsonConverter<List<EntityUidJsonModel>>))]
     public List<EntityUidJsonModel>? Entities { get; init; }
 
     [JsonPropertyName("in")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public EntityUidJsonModel? In { get; init; }
+    public ScopeInJsonModel? In { get; init; }
 
     internal static ScopeJsonModel FromAst(IScope scope)
     {
@@ -61,7 +62,10 @@ internal sealed record ScopeJsonModel
             {
                 Op = "is",
                 EntityType = isIn.Type.Value,
-                In = EntityUidJsonModel.FromEntity(isIn.Entity)
+                In = new ScopeInJsonModel
+                {
+                    Entity = EntityUidJsonModel.FromEntity(isIn.Entity)
+                }
             },
             _ => throw new JsonException($"Unsupported scope type '{scope.GetType().FullName}'.")
         };
@@ -118,13 +122,25 @@ internal sealed record ScopeJsonModel
             return new ScopeIs(entityType);
         }
 
-        return new ScopeIsIn(entityType, In.ToEntity());
+        if (In.Entity is null)
+        {
+            throw new JsonException("Scope with op 'is' has missing or null 'entity' in 'in'.");
+        }
+
+        return new ScopeIsIn(entityType, In.Entity.ToEntity());
     }
 
     private static EntityUidJsonModel RequireEntity(EntityUidJsonModel? entity, string op)
     {
         return entity ?? throw new JsonException($"Scope with op '{op}' must include 'entity'.");
     }
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed record ScopeInJsonModel
+{
+    [JsonPropertyName("entity")]
+    public EntityUidJsonModel? Entity { get; init; }
 }
 
 [JsonConverter(typeof(EntityUidJsonModelConverter))]

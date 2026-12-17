@@ -99,6 +99,7 @@ public sealed class PolicySetJsonTests
     [InlineData("{\"templates\":{},\"templateLinks\":[]}")]
     [InlineData("{\"staticPolicies\":null}")]
     [InlineData("{\"staticPolicies\":{\"p\":null}}")]
+    [InlineData("{\"staticPolicies\":{\"p\":{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":null}}}")]
     [InlineData("{\"staticPolicies\":{\"p\":{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[]},\"p\":{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[]}}}")]
     [InlineData("{\"staticPolicies\":{},\"x\":1}")]
     [InlineData("{\"staticPolicies\":{},\"templates\":null}")]
