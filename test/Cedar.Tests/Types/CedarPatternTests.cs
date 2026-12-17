@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using System.Text.Json;
 using Cedar.Tests.TestSupport;
 using Cedar.Types;
@@ -248,6 +249,79 @@ public sealed class CedarPatternTests
 
         CedarAssert.Equal(new CedarPattern(Wildcard.Instance), pattern);
         Assert.Equal("[\"Wildcard\"]", JsonSerializer.Serialize(pattern));
+    }
+
+    [Fact]
+    public void JsonDeserializeRejectsDuplicateLiteralKey()
+    {
+        Assert.ThrowsAny<JsonException>(() => JsonSerializer.Deserialize<CedarPattern>("[{\"Literal\": \"foo\", \"Literal\": \"bar\"}]"));
+    }
+
+    [Fact]
+    public void JsonDeserializeRejectsInvalidUtf8Literal()
+    {
+        byte[] json = Encoding.UTF8.GetBytes("[{\"Literal\":\"?\"}]");
+        json[Array.IndexOf(json, (byte)'?')] = 0xFF;
+
+        Assert.ThrowsAny<JsonException>(() => JsonSerializer.Deserialize<CedarPattern>(json));
+    }
+
+    [Fact]
+    public void JsonDeserializeRejectsInvalidUtf8WildcardString()
+    {
+        byte[] json = Encoding.UTF8.GetBytes("[\"?\"]");
+        json[Array.IndexOf(json, (byte)'?')] = 0xFF;
+
+        Assert.ThrowsAny<JsonException>(() => JsonSerializer.Deserialize<CedarPattern>(json));
+    }
+
+    [Fact]
+    public void JsonDeserializeRejectsInvalidUtf8PropertyName()
+    {
+        byte[] json = Encoding.UTF8.GetBytes("[{\"?\":\"a\"}]");
+        json[Array.IndexOf(json, (byte)'?')] = 0xFF;
+
+        Assert.ThrowsAny<JsonException>(() => JsonSerializer.Deserialize<CedarPattern>(json));
+    }
+
+    [Fact]
+    public void JsonSerializeRejectsLoneHighSurrogateLiteral()
+    {
+        Assert.ThrowsAny<JsonException>(() => JsonSerializer.Serialize(new CedarPattern("\uD800")));
+    }
+
+    [Fact]
+    public void JsonSerializeRejectsLoneLowSurrogateLiteral()
+    {
+        Assert.ThrowsAny<JsonException>(() => JsonSerializer.Serialize(new CedarPattern("a\uDC00b")));
+    }
+
+    [Fact]
+    public void JsonSerializeRejectsIllFormedLiteralAfterWildcard()
+    {
+        Assert.ThrowsAny<JsonException>(() => JsonSerializer.Serialize(new CedarPattern(Wildcard.Instance, "\uD800")));
+    }
+
+    [Fact]
+    public void JsonRoundTripPreservesReplacementCharacter()
+    {
+        CedarPattern expected = new("�");
+
+        string json = JsonSerializer.Serialize(expected);
+        CedarPattern actual = JsonSerializer.Deserialize<CedarPattern>(json)!;
+
+        CedarAssert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void JsonRoundTripPreservesSurrogatePair()
+    {
+        CedarPattern expected = new("😀");
+
+        string json = JsonSerializer.Serialize(expected);
+        CedarPattern actual = JsonSerializer.Deserialize<CedarPattern>(json)!;
+
+        CedarAssert.Equal(expected, actual);
     }
 
     [Fact]

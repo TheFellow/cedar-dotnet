@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.Json;
@@ -232,6 +233,7 @@ public sealed record CedarPattern : CedarValue
 
             if (!component.Wildcard || component.Literal.Length > 0)
             {
+                EnsureWellFormedUtf16(component.Literal);
                 writer.WriteStartObject();
                 writer.WriteString("Literal", component.Literal);
                 writer.WriteEndObject();
@@ -254,7 +256,7 @@ public sealed record CedarPattern : CedarValue
             switch (component.ValueKind)
             {
                 case JsonValueKind.String:
-                    string stringValue = component.GetString()!;
+                    string stringValue = GetStringStrict(component);
                     if (!string.Equals(stringValue, "Wildcard", StringComparison.Ordinal))
                     {
                         throw new JsonException($"Invalid pattern component string '{stringValue}'.");
@@ -270,7 +272,7 @@ public sealed record CedarPattern : CedarValue
                     foreach (JsonProperty property in component.EnumerateObject())
                     {
                         propertyCount++;
-                        propertyName = property.Name;
+                        propertyName = GetNameStrict(property);
                         propertyValue = property.Value;
                     }
 
@@ -279,7 +281,7 @@ public sealed record CedarPattern : CedarValue
                         throw new JsonException("Pattern literal components must be objects with only a 'Literal' string property.");
                     }
 
-                    values.Add(propertyValue.GetString()!);
+                    values.Add(GetStringStrict(propertyValue));
                     break;
                 default:
                     throw new JsonException("Pattern components must be either the string 'Wildcard' or an object with a 'Literal' string property.");
@@ -287,6 +289,45 @@ public sealed record CedarPattern : CedarValue
         }
 
         return new CedarPattern([.. values]);
+    }
+
+    private static void EnsureWellFormedUtf16(string literal)
+    {
+        ReadOnlySpan<char> remaining = literal;
+        while (!remaining.IsEmpty)
+        {
+            OperationStatus status = Rune.DecodeFromUtf16(remaining, out _, out int charsConsumed);
+            if (status != OperationStatus.Done)
+            {
+                throw new JsonException("Pattern literal contains ill-formed UTF-16 text.");
+            }
+
+            remaining = remaining[charsConsumed..];
+        }
+    }
+
+    private static string GetStringStrict(JsonElement element)
+    {
+        try
+        {
+            return element.GetString()!;
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw new JsonException("Invalid UTF-8 in JSON string.", exception);
+        }
+    }
+
+    private static string GetNameStrict(JsonProperty property)
+    {
+        try
+        {
+            return property.Name;
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw new JsonException("Invalid UTF-8 in JSON string.", exception);
+        }
     }
 
     private List<PatternComponent> CreateBuilderComponents()
