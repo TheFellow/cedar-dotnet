@@ -37,4 +37,39 @@ public sealed class CedarTypeOpsTests
 
         Assert.NotNull(error);
     }
+
+    [Fact]
+    public void LubRecord_StrictRejectsDifferentOptionality()
+    {
+        CedarRecordType required = new(new Dictionary<string, CedarAttr> { ["a"] = new(CedarLongType.Instance, true) });
+        CedarRecordType optional = new(new Dictionary<string, CedarAttr> { ["a"] = new(CedarLongType.Instance, false) });
+
+        (CedarType? _, string? error) = CedarTypeOps.LubRecord(required, optional, strict: true);
+
+        Assert.NotNull(error);
+    }
+
+    [Fact]
+    public void LubRecord_PermissiveMergesOptionality()
+    {
+        CedarRecordType required = new(new Dictionary<string, CedarAttr> { ["a"] = new(CedarLongType.Instance, true) });
+        CedarRecordType optional = new(new Dictionary<string, CedarAttr> { ["a"] = new(CedarLongType.Instance, false) });
+
+        (CedarType? type, string? error) = CedarTypeOps.LubRecord(required, optional, strict: false);
+
+        Assert.Null(error);
+        CedarRecordType record = Assert.IsType<CedarRecordType>(type);
+        Assert.False(record.Attrs["a"].Required);
+        Assert.Equal(CedarLongType.Instance, record.Attrs["a"].Type);
+    }
+
+    [Fact]
+    public void CompareCedarType_OrdersOptionalBeforeRequired()
+    {
+        CedarRecordType optional = new(new Dictionary<string, CedarAttr> { ["a"] = new(CedarLongType.Instance, false) });
+        CedarRecordType required = new(new Dictionary<string, CedarAttr> { ["a"] = new(CedarLongType.Instance, true) });
+
+        Assert.True(CedarTypeOps.CompareCedarType(optional, required) < 0);
+        Assert.True(CedarTypeOps.CompareCedarType(required, optional) > 0);
+    }
 }

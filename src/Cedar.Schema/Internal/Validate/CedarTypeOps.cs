@@ -115,6 +115,12 @@ internal static class CedarTypeOps
                     continue;
                 }
 
+                // Strict mode: like Rust, an attribute must be required in both records or optional in both.
+                if (strict && leftAttr.Required != rightAttr.Required)
+                {
+                    return (null, "record attributes have different optionality in strict mode");
+                }
+
                 attributes[key] = new CedarAttr(type!, leftAttr.Required && rightAttr.Required);
                 continue;
             }
@@ -390,6 +396,13 @@ internal static class CedarTypeOps
             if (typeComparison != 0)
             {
                 return typeComparison;
+            }
+
+            bool leftRequired = left.Attrs[leftKeys[index]].Required;
+            bool rightRequired = right.Attrs[rightKeys[index]].Required;
+            if (leftRequired != rightRequired)
+            {
+                return rightRequired ? -1 : 1;
             }
         }
 

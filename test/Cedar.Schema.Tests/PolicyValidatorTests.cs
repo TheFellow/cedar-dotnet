@@ -36,6 +36,27 @@ public sealed class PolicyValidatorTests
         }
     }
 
+    public static IEnumerable<object[]> LubRecordOptionalityCases()
+    {
+        const string optionalityMismatch = "the types {opt?: Long,req: Long,} and {opt: Long,req: Long,} are not compatible";
+
+        for (int index = 0; index < 10; index++)
+        {
+            yield return [ValidationMode.Permissive, $"policy{index}", null!];
+        }
+
+        yield return [ValidationMode.Strict, "policy0", optionalityMismatch];
+        yield return [ValidationMode.Strict, "policy1", optionalityMismatch];
+        yield return [ValidationMode.Strict, "policy2", optionalityMismatch];
+        yield return [ValidationMode.Strict, "policy3", optionalityMismatch];
+        yield return [ValidationMode.Strict, "policy4", optionalityMismatch];
+        yield return [ValidationMode.Strict, "policy5", "the types {inner: {a?: Long,},} and {inner: {a: Long,},} are not compatible"];
+        yield return [ValidationMode.Strict, "policy6", null!];
+        yield return [ValidationMode.Strict, "policy7", "the types {opt?: Long,req: Long,} and {req: Long,} are not compatible"];
+        yield return [ValidationMode.Strict, "policy8", optionalityMismatch];
+        yield return [ValidationMode.Strict, "policy9", optionalityMismatch];
+    }
+
     [Theory]
     [MemberData(nameof(CapabilityExpressionCases))]
     public void ValidatePolicy_TracksCapabilitiesOnArbitraryExpressions(ValidationMode mode, string policyId, string? expectedError)
@@ -48,6 +69,13 @@ public sealed class PolicyValidatorTests
     public void ValidatePolicy_ReportsFullUnsafeOptionalAccessPaths(ValidationMode mode, string policyId, string expectedError)
     {
         AssertFixturePolicy("unsafe_optional_access_paths", mode, policyId, expectedError);
+    }
+
+    [Theory]
+    [MemberData(nameof(LubRecordOptionalityCases))]
+    public void ValidatePolicy_RejectsRecordOptionalityMismatchInStrictMode(ValidationMode mode, string policyId, string? expectedError)
+    {
+        AssertFixturePolicy("lub_record_optionality", mode, policyId, expectedError);
     }
 
     [Fact]
