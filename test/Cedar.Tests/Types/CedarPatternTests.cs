@@ -27,6 +27,36 @@ public sealed class CedarPatternTests
     }
 
     [Fact]
+    public void EmptyLiteral_EqualsEmptyPattern()
+    {
+        CedarPattern expected = new();
+        CedarPattern stringPattern = new(string.Empty);
+        CedarPattern cedarStringPattern = new(new CedarString(string.Empty));
+
+        CedarAssert.Equal(expected, stringPattern);
+        CedarAssert.Equal(expected, cedarStringPattern);
+        Assert.Equal("\"\"", stringPattern.MarshalCedar());
+        Assert.Equal("[]", JsonSerializer.Serialize(stringPattern));
+        Assert.True(stringPattern.Match(new CedarString(string.Empty)));
+        Assert.False(stringPattern.Match(new CedarString("a")));
+    }
+
+    [Fact]
+    public void WildcardAfterEmptyLiteral_IsPreserved()
+    {
+        CedarPattern expected = new(Wildcard.Instance);
+        CedarPattern stringPattern = new(string.Empty, Wildcard.Instance);
+        CedarPattern cedarStringPattern = new(new CedarString(string.Empty), Wildcard.Instance);
+
+        CedarAssert.Equal(expected, stringPattern);
+        CedarAssert.Equal(expected, cedarStringPattern);
+        Assert.Equal("\"*\"", stringPattern.MarshalCedar());
+        Assert.Equal("[\"Wildcard\"]", JsonSerializer.Serialize(stringPattern));
+        Assert.True(stringPattern.Match(new CedarString("hello")));
+        Assert.True(stringPattern.Match(new CedarString(string.Empty)));
+    }
+
+    [Fact]
     public void MatchSupportsExactLiteral()
     {
         Assert.True(new CedarPattern("hello").Match(new CedarString("hello")));
@@ -106,6 +136,14 @@ public sealed class CedarPatternTests
     }
 
     [Fact]
+    public void AddLiteralEmptyThenWildcard_IsPreserved()
+    {
+        CedarPattern pattern = new CedarPattern().AddLiteral(string.Empty).AddWildcard();
+
+        CedarAssert.Equal(new CedarPattern(Wildcard.Instance), pattern);
+    }
+
+    [Fact]
     public void AddWildcardThenLiteralThenWildcard_ProducesWildcardSandwich()
     {
         CedarPattern pattern = new CedarPattern().AddWildcard().AddLiteral("foo").AddWildcard();
@@ -179,8 +217,37 @@ public sealed class CedarPatternTests
         Assert.False(pattern.Match(new CedarString("a")));
 
         string json = JsonSerializer.Serialize(pattern);
+        Assert.Equal("[]", json);
         CedarPattern roundTripped = JsonSerializer.Deserialize<CedarPattern>(json)!;
         CedarAssert.Equal(pattern, roundTripped);
+    }
+
+    [Fact]
+    public void JsonEmptyStringLiteralDeserializesToEmptyPattern()
+    {
+        CedarPattern pattern = JsonSerializer.Deserialize<CedarPattern>("[{\"Literal\":\"\"}]")!;
+
+        CedarAssert.Equal(new CedarPattern(), pattern);
+        Assert.Equal("[]", JsonSerializer.Serialize(pattern));
+    }
+
+    [Fact]
+    public void JsonEmptyStringLiteralThenWildcardPreservesWildcard()
+    {
+        CedarPattern pattern = JsonSerializer.Deserialize<CedarPattern>("[{\"Literal\":\"\"},\"Wildcard\"]")!;
+
+        CedarAssert.Equal(new CedarPattern(Wildcard.Instance), pattern);
+        Assert.Equal("[\"Wildcard\"]", JsonSerializer.Serialize(pattern));
+        Assert.True(pattern.Match(new CedarString("hello")));
+    }
+
+    [Fact]
+    public void JsonWildcardThenEmptyStringLiteralDeserializesToWildcard()
+    {
+        CedarPattern pattern = JsonSerializer.Deserialize<CedarPattern>("[\"Wildcard\",{\"Literal\":\"\"}]")!;
+
+        CedarAssert.Equal(new CedarPattern(Wildcard.Instance), pattern);
+        Assert.Equal("[\"Wildcard\"]", JsonSerializer.Serialize(pattern));
     }
 
     [Fact]

@@ -291,14 +291,7 @@ public sealed record CedarPattern : CedarValue
 
     private List<PatternComponent> CreateBuilderComponents()
     {
-        List<PatternComponent> components = [.. _components];
-
-        if (components.Count == 1 && !components[0].Wildcard && components[0].Literal.Length == 0)
-        {
-            components.Clear();
-        }
-
-        return components;
+        return [.. _components];
     }
 
     private static bool MatchChunk(string chunk, string value, int offset, out int nextOffset)
@@ -344,16 +337,16 @@ public sealed record CedarPattern : CedarValue
             }
         }
 
-        if (normalized.Count == 0)
-        {
-            normalized.Add(new PatternComponent(false, string.Empty));
-        }
-
         return [.. normalized];
     }
 
     private static void AppendLiteral(List<PatternComponent> components, string literal)
     {
+        if (literal.Length == 0)
+        {
+            return;
+        }
+
         if (components.Count == 0)
         {
             components.Add(new PatternComponent(false, literal));
