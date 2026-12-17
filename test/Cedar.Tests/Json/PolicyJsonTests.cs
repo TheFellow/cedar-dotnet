@@ -19,13 +19,13 @@ public sealed class PolicyJsonTests
     }
 
     [Fact]
-    public void MarshalJson_OmitsNullOptionalScopeFieldsAnnotationsAndConditions()
+    public void MarshalJson_OmitsNullOptionalScopeFieldsAndAnnotations_WritesEmptyConditions()
     {
         Policy policy = new(CedarAst.Permit().Ast);
 
         string json = policy.MarshalJson();
 
-        Assert.DoesNotContain("\"conditions\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"conditions\":[]", json, StringComparison.Ordinal);
         Assert.DoesNotContain("\"annotations\"", json, StringComparison.Ordinal);
         Assert.DoesNotContain("\"entity\"", json, StringComparison.Ordinal);
         Assert.DoesNotContain("\"entities\"", json, StringComparison.Ordinal);
@@ -45,6 +45,42 @@ public sealed class PolicyJsonTests
 
         Assert.Contains("\"conditions\":[{\"kind\":\"when\"", json, StringComparison.Ordinal);
         Assert.Contains("\"annotations\":{\"env\":\"prod\"}", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MarshalJson_PolicyWithoutConditions_WritesEmptyConditionsArray()
+    {
+        Assert.Equal(
+            "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[]}",
+            new Policy(CedarAst.Permit().Ast).MarshalJson());
+        Assert.Equal(
+            "{\"effect\":\"forbid\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[]}",
+            new Policy(CedarAst.Forbid().Ast).MarshalJson());
+    }
+
+    [Fact]
+    public void UnmarshalJson_MissingConditions_DecodesAsNoConditions()
+    {
+        const string json = "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"}}";
+
+        Policy policy = Policy.UnmarshalJson(json);
+
+        Assert.Empty(policy.Ast.Conditions);
+        Assert.Equal(Effect.Permit, policy.Effect);
+        Assert.Contains("\"conditions\":[]", policy.MarshalJson(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[]}")]
+    [InlineData("{\"effect\":\"forbid\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[]}")]
+    [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"==\",\"entity\":{\"type\":\"T\",\"id\":\"42\"}},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[]}")]
+    [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"is\",\"entity_type\":\"T\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[]}")]
+    [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"in\",\"entities\":[]},\"resource\":{\"op\":\"All\"},\"conditions\":[]}")]
+    [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"is\",\"entity_type\":\"T\",\"in\":{\"type\":\"P\",\"id\":\"42\"}},\"conditions\":[]}")]
+    [InlineData("{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[],\"annotations\":{\"key\":\"value\"}}")]
+    public void UnmarshalJson_CanonicalPolicyJson_RoundTripsExactly(string json)
+    {
+        Assert.Equal(json, Policy.UnmarshalJson(json).MarshalJson());
     }
 
     [Fact]

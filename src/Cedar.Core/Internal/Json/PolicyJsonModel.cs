@@ -30,7 +30,6 @@ internal sealed record PolicyJsonModel
 
     [JsonPropertyName("conditions")]
     [JsonPropertyOrder(4)]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<ConditionJsonModel>? Conditions { get; init; }
 
     [JsonPropertyName("annotations")]
@@ -52,28 +51,24 @@ internal sealed record PolicyJsonModel
             }
         }
 
-        List<ConditionJsonModel>? conditions = null;
-        if (!policy.Conditions.IsEmpty)
+        List<ConditionJsonModel> conditions = [];
+        foreach (INode condition in policy.Conditions)
         {
-            conditions = [];
-            foreach (INode condition in policy.Conditions)
+            if (condition is NodeNot unless)
             {
-                if (condition is NodeNot unless)
-                {
-                    conditions.Add(new ConditionJsonModel
-                    {
-                        Kind = "unless",
-                        Body = NodeJsonModel.FromAst(unless.Arg)
-                    });
-                    continue;
-                }
-
                 conditions.Add(new ConditionJsonModel
                 {
-                    Kind = "when",
-                    Body = NodeJsonModel.FromAst(condition)
+                    Kind = "unless",
+                    Body = NodeJsonModel.FromAst(unless.Arg)
                 });
+                continue;
             }
+
+            conditions.Add(new ConditionJsonModel
+            {
+                Kind = "when",
+                Body = NodeJsonModel.FromAst(condition)
+            });
         }
 
         return new PolicyJsonModel

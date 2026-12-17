@@ -7,7 +7,7 @@ namespace Cedar.Tests.Json;
 
 public sealed class PolicySetJsonTests
 {
-    private const string PermitAllJson = "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"}}";
+    private const string PermitAllJson = "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[]}";
 
     [Fact]
     public void MarshalJson_WritesEmptyTemplatesAndTemplateLinks()
