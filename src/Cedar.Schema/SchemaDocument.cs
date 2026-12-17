@@ -20,8 +20,10 @@ public sealed record SchemaDocument
     /// Parses a schema in the JSON format.
     /// </summary>
     /// <remarks>
-    /// Unknown members are rejected. Unlike Rust Cedar, <see langword="null"/> is generally
-    /// accepted for members and treated as a missing member or the default value.
+    /// Member names are matched case-sensitively, and unknown or duplicate member names are rejected.
+    /// Malformed input, including invalid UTF-16, throws <see cref="System.Text.Json.JsonException"/>.
+    /// Unlike Rust Cedar, <see langword="null"/> is generally accepted for members and treated as a
+    /// missing member or the default value.
     /// </remarks>
     public static SchemaDocument UnmarshalJson(string json)
     {

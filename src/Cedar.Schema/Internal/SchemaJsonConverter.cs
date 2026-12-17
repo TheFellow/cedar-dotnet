@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Cedar.Schema;
@@ -9,6 +10,7 @@ namespace Cedar.Schema.Internal;
 
 internal static class SchemaJsonConverter
 {
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private static readonly JsonSerializerOptions Options = CreateOptions();
 
     public static string Serialize(SchemaDocument schema)
@@ -36,7 +38,17 @@ internal static class SchemaJsonConverter
     {
         ArgumentNullException.ThrowIfNull(json);
 
-        Dictionary<string, JsonNamespaceModel> root = JsonSerializer.Deserialize<Dictionary<string, JsonNamespaceModel>>(json, Options)
+        byte[] utf8;
+        try
+        {
+            utf8 = StrictUtf8.GetBytes(json);
+        }
+        catch (EncoderFallbackException exception)
+        {
+            throw new JsonException("invalid UTF-16 in JSON input", exception);
+        }
+
+        Dictionary<string, JsonNamespaceModel> root = JsonSerializer.Deserialize<Dictionary<string, JsonNamespaceModel>>(utf8, Options)
             ?? throw new JsonException("Expected a JSON object.");
 
         NamespaceDecl globalNamespace = new();
@@ -576,6 +588,8 @@ internal static class SchemaJsonConverter
     {
         return new JsonSerializerOptions
         {
+            // Reject duplicate member names at every level, as cedar-go's encoding/json/v2 decoding does.
+            AllowDuplicateProperties = false,
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
             // Reject unknown members at every level, as Rust Cedar does. Unlike Rust Cedar,
             // null members remain accepted and are treated as missing or as the default value.
@@ -628,7 +642,12 @@ internal static class SchemaJsonConverter
                 string key = reader.GetString() ?? throw new JsonException("Dictionary key was null.");
                 reader.Read();
                 TValue value = JsonSerializer.Deserialize<TValue>(ref reader, options)!;
-                result[key] = value;
+                if (result.ContainsKey(key))
+                {
+                    throw new JsonException($"duplicate member name \"{key}\"");
+                }
+
+                result.Add(key, value);
             }
 
             throw new JsonException("Unexpected end of JSON.");
@@ -775,30 +794,37 @@ internal static class SchemaJsonConverter
     private class JsonTypeModel
     {
         [JsonPropertyName("type")]
+        [JsonPropertyOrder(0)]
         public string? Type { get; set; }
 
         [JsonPropertyName("element")]
+        [JsonPropertyOrder(1)]
         public JsonTypeModel? Element { get; set; }
 
         [JsonPropertyName("attributes")]
+        [JsonPropertyOrder(2)]
         public SortedDictionary<string, JsonAttributeModel>? Attributes { get; set; }
 
         [JsonPropertyName("name")]
+        [JsonPropertyOrder(3)]
         public string? Name { get; set; }
     }
 
     private sealed class JsonCommonTypeModel : JsonTypeModel
     {
         [JsonPropertyName("annotations")]
+        [JsonPropertyOrder(4)]
         public SortedDictionary<string, string>? Annotations { get; set; }
     }
 
     private sealed class JsonAttributeModel : JsonTypeModel
     {
         [JsonPropertyName("required")]
+        [JsonPropertyOrder(4)]
         public bool? Required { get; set; }
 
         [JsonPropertyName("annotations")]
+        [JsonPropertyOrder(5)]
         public SortedDictionary<string, string>? Annotations { get; set; }
     }
 }

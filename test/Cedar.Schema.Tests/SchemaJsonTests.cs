@@ -667,7 +667,59 @@ public sealed class SchemaJsonTests
 
         string actual = SchemaDocument.UnmarshalJson(json).MarshalJson();
 
-        SchemaAssert.JsonEqual(expected, actual);
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void MarshalJson_Sorted()
+    {
+        SchemaDocument document = new()
+        {
+            GlobalNamespace = new NamespaceDecl
+            {
+                Entities = new Dictionary<Ident, EntityDecl>
+                {
+                    [new Ident("b")] = new()
+                    {
+                        Annotations =
+                        [
+                            new SchemaAnnotation(new Ident("z"), "1"),
+                            new SchemaAnnotation(new Ident("y"), "2")
+                        ],
+                        Shape = new RecordType
+                        {
+                            Attributes = new Dictionary<string, AttributeDecl>(StringComparer.Ordinal)
+                            {
+                                ["q"] = new() { Type = new StringType() },
+                                ["p"] = new() { Type = new LongType(), Optional = true }
+                            }
+                        }
+                    },
+                    [new Ident("a")] = new()
+                },
+                Actions = new Dictionary<string, ActionDecl>(StringComparer.Ordinal)
+                {
+                    ["view"] = new() { AppliesTo = new AppliesToDecl() },
+                    ["edit"] = new()
+                }
+            },
+            Namespaces = new Dictionary<string, NamespaceDecl>(StringComparer.Ordinal)
+            {
+                ["NS2"] = new(),
+                ["NS1"] = new()
+                {
+                    CommonTypes = new Dictionary<Ident, CommonTypeDecl>
+                    {
+                        [new Ident("T2")] = new() { Type = new BoolType() },
+                        [new Ident("T1")] = new() { Type = new StringType() }
+                    }
+                }
+            }
+        };
+
+        const string expected = "{\"\":{\"entityTypes\":{\"a\":{},\"b\":{\"shape\":{\"type\":\"Record\",\"attributes\":{\"p\":{\"type\":\"Long\",\"required\":false},\"q\":{\"type\":\"String\"}}},\"annotations\":{\"y\":\"2\",\"z\":\"1\"}}},\"actions\":{\"edit\":{},\"view\":{\"appliesTo\":{\"principalTypes\":[],\"resourceTypes\":[]}}}},\"NS1\":{\"entityTypes\":{},\"actions\":{},\"commonTypes\":{\"T1\":{\"type\":\"String\"},\"T2\":{\"type\":\"Boolean\"}}},\"NS2\":{\"entityTypes\":{},\"actions\":{}}}";
+
+        Assert.Equal(expected, document.MarshalJson());
     }
 
     [Fact]
@@ -693,6 +745,41 @@ public sealed class SchemaJsonTests
     public void UnmarshalJson_UnknownMember_Throws(string json)
     {
         Assert.Throws<JsonException>(() => SchemaDocument.UnmarshalJson(json));
+    }
+
+    [Theory]
+    [InlineData("{\"NS\":{\"entityTypes\":{},\"actions\":{}},\"NS\":{\"entityTypes\":{},\"actions\":{}}}")]
+    [InlineData("{\"\":{\"entityTypes\":{},\"actions\":{}},\"\":{\"entityTypes\":{},\"actions\":{}}}")]
+    [InlineData("{\"\":{\"entityTypes\":{\"A\":{},\"A\":{}},\"actions\":{}}}")]
+    [InlineData("{\"\":{\"entityTypes\":{},\"entityTypes\":{},\"actions\":{}}}")]
+    [InlineData("{\"\":{\"entityTypes\":{},\"actions\":{\"a\":{},\"a\":{}}}}")]
+    [InlineData("{\"\":{\"entityTypes\":{},\"actions\":{},\"commonTypes\":{\"T\":{\"type\":\"Long\"},\"T\":{\"type\":\"Long\"}}}}")]
+    [InlineData("{\"\":{\"entityTypes\":{\"A\":{\"shape\":{\"type\":\"Record\",\"attributes\":{\"f\":{\"type\":\"Long\"},\"f\":{\"type\":\"Long\"}}}}},\"actions\":{}}}")]
+    [InlineData("{\"\":{\"entityTypes\":{\"A\":{\"annotations\":{\"x\":\"1\",\"x\":\"2\"}}},\"actions\":{}}}")]
+    [InlineData("{\"\":{\"entityTypes\":{\"A\":{\"shape\":{\"type\":\"Record\",\"type\":\"Record\",\"attributes\":{}}}},\"actions\":{}}}")]
+    [InlineData("{\"\":{\"entityTypes\":{\"\\ud800\":{}},\"actions\":{}}}")]
+    [InlineData("{\"\":{\"entityTypes\":{},\"actions\":{}}} {}")]
+    public void UnmarshalJson_InvalidInput_Throws(string json)
+    {
+        Assert.Throws<JsonException>(() => SchemaDocument.UnmarshalJson(json));
+    }
+
+    [Fact]
+    public void UnmarshalJson_UnpairedSurrogateChar_Throws()
+    {
+        string json = "{\"\":{\"entityTypes\":{\"\uD800\":{}},\"actions\":{}}}";
+
+        Assert.Throws<JsonException>(() => SchemaDocument.UnmarshalJson(json));
+    }
+
+    [Fact]
+    public void UnmarshalJson_DistinctCaseKeys_Accepted()
+    {
+        const string json = "{\"\":{\"entityTypes\":{\"A\":{},\"a\":{}},\"actions\":{}}}";
+
+        SchemaDocument document = SchemaDocument.UnmarshalJson(json);
+
+        Assert.Equal(2, document.GlobalNamespace.Entities.Count);
     }
 
     [Fact]
