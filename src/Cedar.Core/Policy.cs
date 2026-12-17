@@ -74,6 +74,16 @@ public sealed class Policy
         return CedarWriter.Write(Ast);
     }
 
+    /// <summary>Decodes a policy from Cedar JSON.</summary>
+    /// <remarks>
+    /// Unknown members are rejected everywhere: the policy object, its conditions,
+    /// expressions, and all scopes (including the <c>in</c> object of an <c>is</c> scope).
+    /// Rust Cedar also rejects them in the policy object, conditions, expressions, and
+    /// <c>is</c> scopes, but ignores them in its other scopes and in the <c>in</c> object
+    /// of an <c>is</c> scope (e.g. <c>{"op":"All","x":1}</c>). That appears to be a side
+    /// effect of how serde applies <c>deny_unknown_fields</c> to enums rather than a
+    /// deliberate choice, so this implementation (like cedar-go) is stricter there.
+    /// </remarks>
     public static Policy UnmarshalJson(string json)
     {
         ArgumentException.ThrowIfNullOrEmpty(json);

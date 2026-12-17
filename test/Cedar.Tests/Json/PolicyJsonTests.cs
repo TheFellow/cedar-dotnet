@@ -343,6 +343,20 @@ public sealed class PolicyJsonTests
     }
 
     [Theory]
+    [InlineData("unknownPolicyMember", "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[],\"x\":1}")]
+    // Unlike Rust Cedar, which ignores unknown members in most scopes.
+    [InlineData("unknownScopeMember", "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\",\"x\":1},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"}}")]
+    [InlineData("unknownScopeIsInMember", "{\"effect\":\"permit\",\"principal\":{\"op\":\"is\",\"entity_type\":\"T\",\"in\":{\"entity\":{\"type\":\"P\",\"id\":\"42\"},\"x\":1}},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"}}")]
+    [InlineData("unknownConditionMember", "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[{\"kind\":\"when\",\"body\":{\"Value\":true},\"x\":1}]}")]
+    [InlineData("unknownActionScopeMember", "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"==\",\"entity\":{\"type\":\"Action\",\"id\":\"a\"},\"x\":1},\"resource\":{\"op\":\"All\"}}")]
+    [InlineData("unknownResourceScopeMember", "{\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"is\",\"entity_type\":\"T\",\"x\":1}}")]
+    public void UnmarshalJson_RejectsUnknownPolicyMembers(string name, string json)
+    {
+        Assert.False(string.IsNullOrEmpty(name));
+        Assert.Throws<JsonException>(() => Policy.UnmarshalJson(json));
+    }
+
+    [Theory]
     [InlineData("""{ "type": "Type", "id": "id" }""")]
     [InlineData("""{ "__entity": { "type": "Type", "id": "id" } }""")]
     [InlineData("""{ "type": "Type", "id": "id", "floob": "blah" }""")]
