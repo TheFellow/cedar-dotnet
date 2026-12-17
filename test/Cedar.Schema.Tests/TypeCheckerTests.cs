@@ -522,7 +522,7 @@ public sealed class TypeCheckerTests
         var result = Check(Call("decimal", Str("not-a-decimal")));
 
         AssertTypeName(result.Type, "decimal");
-        AssertContainsIssue(result.Errors, "error during extension function argument validation: Failed to parse as a decimal value");
+        AssertContainsIssue(result.Errors, "error during extension function argument validation: failed to parse as a decimal value");
     }
 
     [Fact]
@@ -540,7 +540,7 @@ public sealed class TypeCheckerTests
         var result = Check(Call("ip", Str("not-an-ip")));
 
         AssertTypeName(result.Type, "ipaddr");
-        AssertContainsIssue(result.Errors, "Failed to parse as IP address");
+        AssertContainsIssue(result.Errors, "failed to parse as IP address");
     }
 
     [Fact]
@@ -549,7 +549,7 @@ public sealed class TypeCheckerTests
         var result = Check(Call("datetime", Str("not-a-datetime")));
 
         AssertTypeName(result.Type, "datetime");
-        AssertContainsIssue(result.Errors, "Failed to parse as a datetime value");
+        AssertContainsIssue(result.Errors, "failed to parse as a datetime value");
     }
 
     [Fact]
@@ -558,7 +558,7 @@ public sealed class TypeCheckerTests
         var result = Check(Call("duration", Str("not-a-duration")));
 
         AssertTypeName(result.Type, "duration");
-        AssertContainsIssue(result.Errors, "Failed to parse as a duration value");
+        AssertContainsIssue(result.Errors, "failed to parse as a duration value");
     }
 
     [Fact]

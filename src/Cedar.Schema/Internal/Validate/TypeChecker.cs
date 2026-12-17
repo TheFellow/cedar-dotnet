@@ -1229,10 +1229,10 @@ internal sealed class TypeChecker
         {
             return functionName switch
             {
-                "ip" => new ValidationIssue($"error during extension function argument validation: Failed to parse as IP address: `{new CedarString(value).MarshalCedar()}`"),
-                "decimal" => new ValidationIssue($"error during extension function argument validation: Failed to parse as a decimal value: `{new CedarString(value).MarshalCedar()}`"),
-                "datetime" => new ValidationIssue($"error during extension function argument validation: Failed to parse as a datetime value: `{new CedarString(value).MarshalCedar()}`"),
-                "duration" => new ValidationIssue($"error during extension function argument validation: Failed to parse as a duration value: `{new CedarString(value).MarshalCedar()}`"),
+                "ip" => new ValidationIssue($"error during extension function argument validation: failed to parse as IP address: `{new CedarString(value).MarshalCedar()}`"),
+                "decimal" => new ValidationIssue($"error during extension function argument validation: failed to parse as a decimal value: `{new CedarString(value).MarshalCedar()}`"),
+                "datetime" => new ValidationIssue($"error during extension function argument validation: failed to parse as a datetime value: `{new CedarString(value).MarshalCedar()}`"),
+                "duration" => new ValidationIssue($"error during extension function argument validation: failed to parse as a duration value: `{new CedarString(value).MarshalCedar()}`"),
                 _ => null
             };
         }

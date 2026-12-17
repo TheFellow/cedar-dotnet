@@ -170,7 +170,7 @@ public sealed class PolicyValidatorTests
         Assert.False(result.IsValid);
         Assert.Contains(
             result.Errors,
-            static error => error.Contains("error during extension function argument validation: Failed to parse as a decimal value", StringComparison.Ordinal));
+            static error => error.Contains("error during extension function argument validation: failed to parse as a decimal value", StringComparison.Ordinal));
     }
 
     private static SchemaValidator CreateValidator(string schemaText)
