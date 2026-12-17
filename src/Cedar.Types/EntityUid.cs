@@ -1,6 +1,6 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
-using Cedar.Core.Internal.Rust;
+using Cedar.Types.Internal;
 
 namespace Cedar.Types;
 
@@ -21,32 +21,14 @@ public sealed record EntityUid : ICedarData
     {
         ArgumentNullException.ThrowIfNull(input);
 
-        int index = input.IndexOf("::\"", StringComparison.Ordinal);
-        if (index <= 0)
+        if (!EntityUidCedarParser.TryParse(input, out string type, out string id))
         {
             result = null;
             return false;
         }
 
-        string type = input[..index];
-        string quoted = input[(index + 2)..];
-        if (quoted.Length < 2 || quoted[0] != '"' || quoted[^1] != '"')
-        {
-            result = null;
-            return false;
-        }
-
-        try
-        {
-            string id = RustStringHelper.Unquote(quoted);
-            result = new EntityUid(new EntityType(type), new CedarString(id));
-            return true;
-        }
-        catch (FormatException)
-        {
-            result = null;
-            return false;
-        }
+        result = new EntityUid(new EntityType(type), new CedarString(id));
+        return true;
     }
 
     public static EntityUid ParseCedar(string input)

@@ -260,6 +260,25 @@ public sealed class EntityUidTests
     }
 
     [Theory]
+    [InlineData("namespace::type", "id", @"namespace::type::""id""")]
+    [InlineData("namespace::type", "", @"namespace::type::""""")]
+    [InlineData("X::Y", "abc::", @"X::Y::""abc::""")]
+    [InlineData("Search::Algorithm", "A*", @"Search::Algorithm::""A*""")]
+    [InlineData("Super", "*", @"Super::""*""")]
+    [InlineData("T", @"a""b", @"T::""a\""b""")]
+    [InlineData("T", @"""", @"T::""\""""")]
+    [InlineData("T", @"x\", @"T::""x\\""")]
+    [InlineData("T", @"\""", @"T::""\\\""""")]
+    public void MarshalCedar_RoundTripsThroughTryParseCedar(string type, string id, string text)
+    {
+        EntityUid expected = new(new EntityType(type), new CedarString(id));
+
+        Assert.Equal(text, expected.MarshalCedar());
+        Assert.True(EntityUid.TryParseCedar(text, out EntityUid? actual));
+        Assert.Equal(expected, actual);
+    }
+
+    [Theory]
     [InlineData("Type::id")]
     [InlineData("Type\"id\"")]
     [InlineData("Type::id\"")]
@@ -268,10 +287,69 @@ public sealed class EntityUidTests
     [InlineData("\"id\"")]
     [InlineData("::\"id\"")]
     [InlineData("Type::\"")]
+    [InlineData(@"Type::""\u00ab""")]
+    [InlineData("A B::\"id\"")]
+    [InlineData("A::::B::\"id\"")]
+    [InlineData("A::if::\"id\"")]
+    [InlineData("A::\"x\"y\"")]
+    [InlineData("A::\"x\" \"y\"")]
+    [InlineData("A::\"\"\"\"")]
+    [InlineData(@"A::""x\\""y""")]
+    [InlineData(@"A::""x\""")]
+    [InlineData("A::\"x\", action, resource ); permit ( principal == A::\"id\"")]
+    [InlineData("A")]
+    [InlineData("A::")]
+    [InlineData("\"id\"::A")]
+    [InlineData("A:\"id\"")]
+    [InlineData("A::\"x\"::B")]
+    [InlineData("__cedar::A::\"id\"")]
+    [InlineData(@"A::""\u{D800}""")]
+    [InlineData("A::\"id\" /*")]
+    [InlineData("A: :\"id\"")]
     public void TryParseCedar_RejectsInvalidInput(string input)
     {
         Assert.False(EntityUid.TryParseCedar(input, out EntityUid? result));
         Assert.Null(result);
+    }
+
+    [Theory]
+    [InlineData("A::B::\"id\"")]
+    [InlineData(" A :: B :: \"id\" ")]
+    [InlineData("A::\nB::\n\"id\"\n")]
+    [InlineData("/* c */ A::B::\"id\" // c")]
+    public void TryParseCedar_AllowsWhitespaceAndComments(string input)
+    {
+        Assert.True(EntityUid.TryParseCedar(input, out EntityUid? actual));
+        Assert.Equal(new EntityUid(new EntityType("A::B"), new CedarString("id")), actual);
+    }
+
+    [Theory]
+    [InlineData("permit::\"x\"", "permit")]
+    [InlineData("A::when::\"x\"", "A::when")]
+    [InlineData("forbid::unless::\"x\"", "forbid::unless")]
+    public void TryParseCedar_AllowsNonReservedPolicyKeywords(string input, string expectedType)
+    {
+        Assert.True(EntityUid.TryParseCedar(input, out EntityUid? actual));
+        Assert.Equal(expectedType, actual!.Type.Value);
+    }
+
+    [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    [InlineData("if")]
+    [InlineData("then")]
+    [InlineData("else")]
+    [InlineData("in")]
+    [InlineData("like")]
+    [InlineData("has")]
+    [InlineData("is")]
+    [InlineData("__cedar")]
+    public void TryParseCedar_RejectsReservedIdentifiers(string reserved)
+    {
+        Assert.False(EntityUid.TryParseCedar($"{reserved}::\"id\"", out EntityUid? firstResult));
+        Assert.Null(firstResult);
+        Assert.False(EntityUid.TryParseCedar($"A::{reserved}::\"id\"", out EntityUid? nestedResult));
+        Assert.Null(nestedResult);
     }
 
     [Fact]
