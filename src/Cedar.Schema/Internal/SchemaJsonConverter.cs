@@ -399,6 +399,7 @@ internal static class SchemaJsonConverter
         JsonTypeModel model = new()
         {
             Type = "Record",
+            // Always non-null so "attributes" is written even when empty; Rust Cedar requires it.
             Attributes = new SortedDictionary<string, JsonAttributeModel>(StringComparer.Ordinal)
         };
 
@@ -494,6 +495,9 @@ internal static class SchemaJsonConverter
         return type;
     }
 
+    // FromJsonRecordType decodes a Record type. Rust Cedar requires "attributes",
+    // but it may be missing here, because cedar-go (and hence this port)
+    // previously omitted it when there were no attributes.
     private static RecordType FromJsonRecordType(string context, JsonTypeModel model)
     {
         Dictionary<string, AttributeDecl> attributes = new(StringComparer.Ordinal);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json;
 using Cedar.Schema.Internal;
 using Cedar.Types;
@@ -700,5 +701,40 @@ public sealed class SchemaJsonTests
         const string json = """{"":{"entityTypes":{},"EntityTypes":{"A":{}},"actions":{}}}""";
 
         Assert.Throws<JsonException>(() => SchemaDocument.UnmarshalJson(json));
+    }
+
+    [Fact]
+    public void MarshalJson_EmptyRecord_WritesAttributes()
+    {
+        // Rust Cedar requires "attributes" in a Record type, so it's written even when there are none.
+        SchemaDocument document = new()
+        {
+            GlobalNamespace = new NamespaceDecl
+            {
+                Entities = new Dictionary<Ident, EntityDecl>
+                {
+                    [new Ident("A")] = new() { Shape = new RecordType(), Tags = new RecordType() }
+                }
+            }
+        };
+
+        SchemaAssert.JsonEqual(
+            """{"":{"entityTypes":{"A":{"shape":{"type":"Record","attributes":{}},"tags":{"type":"Record","attributes":{}}}},"actions":{}}}""",
+            document.MarshalJson());
+    }
+
+    [Fact]
+    public void UnmarshalJson_RecordMissingAttributes_DecodesEmpty()
+    {
+        // Older cedar-go output omitted "attributes" for empty records, so a Record without it still decodes, unlike in Rust Cedar.
+        const string json = """{"":{"entityTypes":{"A":{"shape":{"type":"Record"},"tags":{"type":"Record"}}},"actions":{}}}""";
+
+        SchemaDocument document = SchemaDocument.UnmarshalJson(json);
+
+        EntityDecl entity = document.GlobalNamespace.Entities[new Ident("A")];
+        Assert.NotNull(entity.Shape);
+        Assert.Empty(entity.Shape.Attributes);
+        RecordType tags = Assert.IsType<RecordType>(entity.Tags);
+        Assert.Empty(tags.Attributes);
     }
 }
