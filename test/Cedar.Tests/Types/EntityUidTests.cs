@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json;
 using Cedar.Core.Internal.Json;
 using Cedar.Tests.TestSupport;
 using Cedar.Types;
@@ -97,6 +98,22 @@ public sealed class EntityUidTests
         Assert.Equal(new EntityUid(new EntityType("User"), new CedarString("alice")), uid);
     }
 
+    [Theory]
+    [InlineData("{ \"__entity\": { \"Type\": \"Type\", \"ID\": \"id\" } }")]
+    [InlineData("{ \"__entity\": { \"type\": \"Type\" } }")]
+    [InlineData("{ \"__entity\": { \"id\": \"id\" } }")]
+    [InlineData("{ \"__entity\": {} }")]
+    [InlineData("{ \"__entity\": null }")]
+    [InlineData("{ \"__entity\": { \"type\": \"Type\", \"id\": 123 } }")]
+    [InlineData("{ \"__ENTITY\": { \"type\": \"Type\", \"id\": \"id\" } }")]
+    [InlineData("{ \"Type\": \"Type\", \"ID\": \"id\" }")]
+    [InlineData("{ \"type\": \"Type\" }")]
+    [InlineData("{ \"id\": \"id\" }")]
+    public void DeserializeRejectsEntityUidMissingStringTypeOrId(string json)
+    {
+        Assert.Throws<JsonException>(() => CedarJson.DeserializeEntityUid(json));
+    }
+
     [Fact]
     public void SerializeUsesExplicitEntityForm()
     {
@@ -121,6 +138,28 @@ public sealed class EntityUidTests
         CedarRecord record = Assert.IsType<CedarRecord>(actual);
         Assert.Equal(new CedarString("User"), Assert.IsType<CedarString>(record[new CedarString("type")]));
         Assert.Equal(new CedarString("alice"), Assert.IsType<CedarString>(record[new CedarString("id")]));
+    }
+
+    [Fact]
+    public void ValueConverterReadsExplicitEntityMissingIdAsRecord()
+    {
+        ICedarData actual = CedarJson.DeserializeData("{\"__entity\":{\"type\":\"User\"}}");
+
+        CedarRecord outer = Assert.IsType<CedarRecord>(actual);
+        CedarRecord inner = Assert.IsType<CedarRecord>(outer[new CedarString("__entity")]);
+        Assert.Equal(new CedarString("User"), Assert.IsType<CedarString>(inner[new CedarString("type")]));
+        Assert.False(inner.TryGetValue(new CedarString("id"), out _));
+    }
+
+    [Fact]
+    public void ValueConverterReadsMiscasedExplicitEntityAsRecord()
+    {
+        ICedarData actual = CedarJson.DeserializeData("{\"__entity\":{\"Type\":\"User\",\"ID\":\"alice\"}}");
+
+        CedarRecord outer = Assert.IsType<CedarRecord>(actual);
+        CedarRecord inner = Assert.IsType<CedarRecord>(outer[new CedarString("__entity")]);
+        Assert.Equal(new CedarString("User"), Assert.IsType<CedarString>(inner[new CedarString("Type")]));
+        Assert.Equal(new CedarString("alice"), Assert.IsType<CedarString>(inner[new CedarString("ID")]));
     }
 
     [Fact]

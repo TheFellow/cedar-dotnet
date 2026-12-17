@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Cedar.Tests.TestSupport;
 using Cedar.Types;
 using Xunit;
@@ -99,6 +100,20 @@ public sealed class EntityTests
         Entity actual = CedarJson.DeserializeEntity(CedarJson.SerializeEntity(expected));
 
         Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void JsonDeserializeRejectsExplicitUidMissingId()
+    {
+        Assert.Throws<JsonException>(() => CedarJson.DeserializeEntity(
+            "{\"uid\":{\"__entity\":{\"type\":\"User\"}},\"parents\":[],\"attrs\":{},\"tags\":{}}"));
+    }
+
+    [Fact]
+    public void JsonDeserializeRejectsExplicitParentMissingType()
+    {
+        Assert.Throws<JsonException>(() => CedarJson.DeserializeEntity(
+            "{\"uid\":{\"type\":\"User\",\"id\":\"alice\"},\"parents\":[{\"__entity\":{\"id\":\"dev\"}}],\"attrs\":{},\"tags\":{}}"));
     }
 
     [Fact]
