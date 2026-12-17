@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Text.Json;
 using Cedar.Tests.TestSupport;
 using Cedar.Types;
 using Xunit;
@@ -256,5 +257,37 @@ public sealed class CedarSetTests
         string actual = CedarJson.SerializeData(set);
 
         Assert.Equal("[\"1\",\"2\",\"3\"]", actual);
+    }
+
+    [Fact]
+    public void JsonDeserializeSetRejectsDuplicateKeys()
+    {
+        Assert.Throws<JsonException>(() => CedarJson.DeserializeData("[{\"a\":1,\"a\":2}]"));
+    }
+
+    [Fact]
+    public void JsonDeserializeSetRejectsDuplicateKeysInExtension()
+    {
+        Assert.Throws<JsonException>(() => CedarJson.DeserializeData("[{\"__extn\":{\"fn\":\"ip\",\"arg\":\"1.2.3.4\",\"fn\":\"ip\"}}]"));
+    }
+
+    [Fact]
+    public void JsonDeserializeSetRejectsDuplicateKeysInEntity()
+    {
+        Assert.Throws<JsonException>(() => CedarJson.DeserializeData("[{\"__entity\":{\"type\":\"User\",\"id\":\"a\",\"id\":\"b\"}}]"));
+    }
+
+    [Fact]
+    public void JsonDeserializeSetRejectsInvalidUtf8()
+    {
+        byte[] json = [(byte)'[', (byte)'\"', 0xFF, (byte)'\"', (byte)']'];
+
+        Assert.ThrowsAny<JsonException>(() => JsonSerializer.Deserialize<ICedarData>(json, CedarJson.CreateOptions()));
+    }
+
+    [Fact]
+    public void JsonDeserializeNestedSetInRecordRejectsDuplicateKeys()
+    {
+        Assert.Throws<JsonException>(() => CedarJson.DeserializeData("{\"s\":[{\"a\":1,\"a\":2}]}"));
     }
 }

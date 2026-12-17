@@ -21,14 +21,67 @@ internal sealed class CedarValueJsonConverter : JsonConverter<ICedarData>
 
     internal static ICedarData ReadElement(JsonElement element)
     {
+        return ReadElement(element, validated: false);
+    }
+
+    internal static void ValidateStrict(JsonElement element)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                HashSet<string> propertyNames = new(StringComparer.Ordinal);
+                foreach (JsonProperty property in element.EnumerateObject())
+                {
+                    string name;
+                    try
+                    {
+                        name = property.Name;
+                    }
+                    catch (InvalidOperationException exception)
+                    {
+                        throw new JsonException("Invalid UTF-8 in JSON string.", exception);
+                    }
+
+                    if (!propertyNames.Add(name))
+                    {
+                        throw new JsonException($"Duplicate JSON property name '{name}'.");
+                    }
+
+                    ValidateStrict(property.Value);
+                }
+
+                break;
+            case JsonValueKind.Array:
+                foreach (JsonElement item in element.EnumerateArray())
+                {
+                    ValidateStrict(item);
+                }
+
+                break;
+            case JsonValueKind.String:
+                try
+                {
+                    _ = element.GetString();
+                }
+                catch (InvalidOperationException exception)
+                {
+                    throw new JsonException("Invalid UTF-8 in JSON string.", exception);
+                }
+
+                break;
+        }
+    }
+
+    private static ICedarData ReadElement(JsonElement element, bool validated)
+    {
         return element.ValueKind switch
         {
             JsonValueKind.True => CedarBool.True,
             JsonValueKind.False => CedarBool.False,
             JsonValueKind.Number => ReadLong(element),
             JsonValueKind.String => new CedarString(element.GetString()!),
-            JsonValueKind.Array => ReadSet(element),
-            JsonValueKind.Object => ReadObject(element),
+            JsonValueKind.Array => ReadSet(element, validated),
+            JsonValueKind.Object => ReadObject(element, validated),
             _ => throw new JsonException($"Unsupported JSON token kind '{element.ValueKind}'.")
         };
     }
@@ -106,18 +159,23 @@ internal sealed class CedarValueJsonConverter : JsonConverter<ICedarData>
         return new CedarLong(value);
     }
 
-    private static CedarSet ReadSet(JsonElement element)
+    private static CedarSet ReadSet(JsonElement element, bool validated)
     {
+        if (!validated)
+        {
+            ValidateStrict(element);
+        }
+
         List<ICedarData> values = [];
         foreach (JsonElement item in element.EnumerateArray())
         {
-            values.Add(ReadElement(item));
+            values.Add(ReadElement(item, validated: true));
         }
 
         return new CedarSet(values);
     }
 
-    private static ICedarData ReadObject(JsonElement element)
+    private static ICedarData ReadObject(JsonElement element, bool validated)
     {
         // Only the explicit __entity escape form produces an EntityUid in schema-free context.
         // The implicit {"type":"X","id":"Y"} form requires schema-guided parsing.
@@ -135,7 +193,7 @@ internal sealed class CedarValueJsonConverter : JsonConverter<ICedarData>
         RecordMap values = [];
         foreach (JsonProperty property in element.EnumerateObject())
         {
-            values.Add(new CedarString(property.Name), ReadElement(property.Value));
+            values.Add(new CedarString(property.Name), ReadElement(property.Value, validated));
         }
 
         return new CedarRecord(values);
