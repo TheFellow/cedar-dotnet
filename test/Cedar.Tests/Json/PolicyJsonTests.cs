@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text.Json;
 using Cedar.Ast;
 using Cedar.Ast.Internal;
@@ -97,6 +98,46 @@ public sealed class PolicyJsonTests
         Assert.Empty(policy.Ast.Conditions);
         Assert.Equal(Effect.Permit, policy.Effect);
         Assert.Contains("\"conditions\":[]", policy.MarshalJson(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnmarshalJson_AnnotationsDecodeInKeyOrder()
+    {
+        const string json = "{\"annotations\":{\"zeta\":\"1\",\"alpha\":\"2\",\"mid\":\"3\",\"beta\":\"4\",\"omega\":\"5\"},\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[]}";
+
+        Policy policy = Policy.UnmarshalJson(json);
+
+        Assert.Collection(
+            policy.Ast.Annotations,
+            annotation => Assert.Equal(new Annotation(new AnnotationKey("alpha"), new CedarString("2")), annotation),
+            annotation => Assert.Equal(new Annotation(new AnnotationKey("beta"), new CedarString("4")), annotation),
+            annotation => Assert.Equal(new Annotation(new AnnotationKey("mid"), new CedarString("3")), annotation),
+            annotation => Assert.Equal(new Annotation(new AnnotationKey("omega"), new CedarString("5")), annotation),
+            annotation => Assert.Equal(new Annotation(new AnnotationKey("zeta"), new CedarString("1")), annotation));
+    }
+
+    [Fact]
+    public void UnmarshalJson_AnnotationsUseOrdinalKeyOrder()
+    {
+        const string json = "{\"annotations\":{\"alpha\":\"a\",\"Zeta\":\"z\",\"_x\":\"u\"},\"effect\":\"permit\",\"principal\":{\"op\":\"All\"},\"action\":{\"op\":\"All\"},\"resource\":{\"op\":\"All\"},\"conditions\":[]}";
+        CultureInfo originalCulture = CultureInfo.CurrentCulture;
+
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("en-US");
+
+            Policy policy = Policy.UnmarshalJson(json);
+
+            Assert.Collection(
+                policy.Ast.Annotations,
+                annotation => Assert.Equal("Zeta", annotation.Key.Value),
+                annotation => Assert.Equal("_x", annotation.Key.Value),
+                annotation => Assert.Equal("alpha", annotation.Key.Value));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
     }
 
     [Theory]

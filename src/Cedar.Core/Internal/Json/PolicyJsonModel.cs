@@ -116,7 +116,9 @@ internal sealed record PolicyJsonModel
         List<Annotation> annotations = [];
         if (Annotations is not null)
         {
-            foreach (KeyValuePair<string, string> annotation in Annotations)
+            // Sort annotations by key (ordinal) for predictable output, matching cedar-go and Rust Cedar.
+            SortedDictionary<string, string> ordered = new(Annotations, StringComparer.Ordinal);
+            foreach (KeyValuePair<string, string> annotation in ordered)
             {
                 annotations.Add(new Annotation(new AnnotationKey(annotation.Key), new CedarString(annotation.Value)));
             }
