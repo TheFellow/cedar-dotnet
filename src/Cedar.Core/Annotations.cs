@@ -6,7 +6,7 @@ using Cedar.Types;
 
 namespace Cedar.Core;
 
-public sealed class Annotations : IReadOnlyDictionary<Ident, CedarString>
+public sealed class Annotations : IReadOnlyDictionary<AnnotationKey, CedarString>
 {
     private readonly ImmutableArray<Annotation> _annotations;
 
@@ -15,7 +15,7 @@ public sealed class Annotations : IReadOnlyDictionary<Ident, CedarString>
         _annotations = annotations;
     }
 
-    public CedarString this[Ident key]
+    public CedarString this[AnnotationKey key]
     {
         get
         {
@@ -28,7 +28,7 @@ public sealed class Annotations : IReadOnlyDictionary<Ident, CedarString>
         }
     }
 
-    public IEnumerable<Ident> Keys
+    public IEnumerable<AnnotationKey> Keys
     {
         get
         {
@@ -52,7 +52,7 @@ public sealed class Annotations : IReadOnlyDictionary<Ident, CedarString>
 
     public int Count => _annotations.Length;
 
-    public bool ContainsKey(Ident key)
+    public bool ContainsKey(AnnotationKey key)
     {
         for (int i = 0; i < _annotations.Length; i++)
         {
@@ -65,7 +65,7 @@ public sealed class Annotations : IReadOnlyDictionary<Ident, CedarString>
         return false;
     }
 
-    public bool TryGetValue(Ident key, out CedarString value)
+    public bool TryGetValue(AnnotationKey key, out CedarString value)
     {
         for (int i = 0; i < _annotations.Length; i++)
         {
@@ -81,12 +81,12 @@ public sealed class Annotations : IReadOnlyDictionary<Ident, CedarString>
         return false;
     }
 
-    public IEnumerator<KeyValuePair<Ident, CedarString>> GetEnumerator()
+    public IEnumerator<KeyValuePair<AnnotationKey, CedarString>> GetEnumerator()
     {
         for (int i = 0; i < _annotations.Length; i++)
         {
             Annotation annotation = _annotations[i];
-            yield return new KeyValuePair<Ident, CedarString>(annotation.Key, annotation.Value);
+            yield return new KeyValuePair<AnnotationKey, CedarString>(annotation.Key, annotation.Value);
         }
     }
 

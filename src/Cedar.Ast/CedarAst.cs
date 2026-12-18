@@ -36,10 +36,10 @@ public static class CedarAst
 
     public static AnnotationBuilder Annotation(string key, string value)
     {
-        return Annotation(new Ident(key), new CedarString(value));
+        return Annotation(new AnnotationKey(key), new CedarString(value));
     }
 
-    public static AnnotationBuilder Annotation(Ident key, CedarString value)
+    public static AnnotationBuilder Annotation(AnnotationKey key, CedarString value)
     {
         ArgumentNullException.ThrowIfNull(value);
 
@@ -47,7 +47,7 @@ public static class CedarAst
     }
 }
 
-public sealed record Annotation(Ident Key, CedarString Value);
+public sealed record Annotation(AnnotationKey Key, CedarString Value);
 
 public sealed class AnnotationBuilder
 {
@@ -60,10 +60,10 @@ public sealed class AnnotationBuilder
 
     public AnnotationBuilder Annotation(string key, string value)
     {
-        return Annotation(new Ident(key), new CedarString(value));
+        return Annotation(new AnnotationKey(key), new CedarString(value));
     }
 
-    public AnnotationBuilder Annotation(Ident key, CedarString value)
+    public AnnotationBuilder Annotation(AnnotationKey key, CedarString value)
     {
         ArgumentNullException.ThrowIfNull(value);
 

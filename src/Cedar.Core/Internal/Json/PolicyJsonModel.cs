@@ -118,7 +118,7 @@ internal sealed record PolicyJsonModel
         {
             foreach (KeyValuePair<string, string> annotation in Annotations)
             {
-                annotations.Add(new Annotation(new Ident(annotation.Key), new CedarString(annotation.Value)));
+                annotations.Add(new Annotation(new AnnotationKey(annotation.Key), new CedarString(annotation.Value)));
             }
         }
 

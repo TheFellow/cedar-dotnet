@@ -158,7 +158,7 @@ internal static class CedarParser
                 throw new ParseException(token.Position, "Malformed annotation.");
             }
 
-            return new Annotation(new Ident(key), new CedarString(string.Empty));
+            return new Annotation(new AnnotationKey(key), new CedarString(string.Empty));
         }
 
         SkipWhitespace(text, ref index);
@@ -186,7 +186,7 @@ internal static class CedarParser
             throw new ParseException(token.Position, "Malformed annotation.");
         }
 
-        return new Annotation(new Ident(key), new CedarString(value));
+        return new Annotation(new AnnotationKey(key), new CedarString(value));
     }
 
     private static Effect ParseEffect(ParserState state)
