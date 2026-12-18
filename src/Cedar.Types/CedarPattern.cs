@@ -103,45 +103,36 @@ public sealed record CedarPattern : CedarValue
         for (int index = 0; index < _components.Length; index++)
         {
             PatternComponent component = _components[index];
-            bool lastComponent = index == _components.Length - 1;
-
-            if (component.Wildcard && component.Literal.Length == 0)
-            {
-                return true;
-            }
-
-            if (MatchChunk(component.Literal, value, position, out int nextPosition) && (nextPosition == value.Length || !lastComponent))
-            {
-                position = nextPosition;
-                continue;
-            }
+            string literal = component.Literal;
 
             if (!component.Wildcard)
             {
-                return false;
-            }
-
-            bool matched = false;
-            for (int candidate = position + 1; candidate <= value.Length; candidate++)
-            {
-                if (!MatchChunk(component.Literal, value, candidate, out nextPosition))
+                // Only a pattern's first component has no wildcard before it.
+                if (!value.AsSpan(position).StartsWith(literal.AsSpan(), StringComparison.Ordinal))
                 {
-                    continue;
+                    return false;
                 }
 
-                if (lastComponent && nextPosition < value.Length)
+                position += literal.Length;
+            }
+            else if (literal.Length == 0)
+            {
+                // A trailing wildcard matches whatever is left.
+                return true;
+            }
+            else if (index == _components.Length - 1)
+            {
+                return value.AsSpan(position).EndsWith(literal.AsSpan(), StringComparison.Ordinal);
+            }
+            else
+            {
+                int found = value.IndexOf(literal, position, StringComparison.Ordinal);
+                if (found < 0)
                 {
-                    continue;
+                    return false;
                 }
 
-                position = nextPosition;
-                matched = true;
-                break;
-            }
-
-            if (!matched)
-            {
-                return false;
+                position = found + literal.Length;
             }
         }
 
@@ -333,27 +324,6 @@ public sealed record CedarPattern : CedarValue
     private List<PatternComponent> CreateBuilderComponents()
     {
         return [.. _components];
-    }
-
-    private static bool MatchChunk(string chunk, string value, int offset, out int nextOffset)
-    {
-        nextOffset = offset;
-
-        if (offset + chunk.Length > value.Length)
-        {
-            return false;
-        }
-
-        for (int index = 0; index < chunk.Length; index++)
-        {
-            if (chunk[index] != value[offset + index])
-            {
-                return false;
-            }
-        }
-
-        nextOffset += chunk.Length;
-        return true;
     }
 
     private static PatternComponent[] NormalizeComponents(IEnumerable<object> components)

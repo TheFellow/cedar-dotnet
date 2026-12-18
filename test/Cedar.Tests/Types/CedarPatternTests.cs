@@ -463,4 +463,39 @@ public sealed class CedarPatternTests
         string text = pattern.ToPatternText();
         Assert.Contains("\\*", text, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("ab*", "abc", true)]
+    [InlineData("xb*", "abc", false)]
+    [InlineData("abc", "abc", true)]
+    [InlineData("abc", "abcd", false)]
+    [InlineData("abc", "ab", false)]
+    [InlineData("*c", "abcbc", true)]
+    [InlineData("*bc", "abcb", false)]
+    [InlineData("*a*a", "aaa", true)]
+    [InlineData("a*b*c", "abbbc", true)]
+    [InlineData("*ab*ab", "ab", false)]
+    [InlineData("a*a", "a", false)]
+    [InlineData("a*a", "aa", true)]
+    [InlineData("", "", true)]
+    [InlineData("", "a", false)]
+    [InlineData("*", "", true)]
+    [InlineData("*e", "hello", false)]
+    [InlineData("*e*", "hello", true)]
+    [InlineData("h*z*o", "hello", false)]
+    [InlineData("\\*\\**\\*\\*", "**foo**", true)]
+    [InlineData("\\*\\**\\*\\*", "*bar*", false)]
+    public void MatchUsesPrefixLeftmostAndSuffixSemantics(string rawPattern, string input, bool expected)
+    {
+        Assert.Equal(expected, CedarPattern.Parse(rawPattern).Match(new CedarString(input)));
+    }
+
+    [Fact]
+    public void MatchLongNonMatchingInputReturnsFalse()
+    {
+        string input = new('a', 100_000);
+
+        Assert.False(CedarPattern.Parse("*x*y").Match(new CedarString(input)));
+        Assert.True(CedarPattern.Parse("*a*a").Match(new CedarString(input)));
+    }
 }
