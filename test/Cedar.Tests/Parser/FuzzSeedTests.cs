@@ -53,8 +53,8 @@ public sealed class FuzzSeedTests
         "'/%|&="
     };
 
-    public static TheoryData<string> ParserSeeds => new()
-    {
+    internal static readonly string[] PolicySeeds =
+    [
         "permit(principal,action,resource);",
         "forbid(principal,action,resource);",
         "permit(principal,action,resource in asdf::\"1234\");",
@@ -97,6 +97,22 @@ public sealed class FuzzSeedTests
         "permit(principal,action,resource) when { ip(\"1.2.3.4\").isIpv6(true) };",
         "permit(principal,action,resource) when { ip(\"1.2.3.4\").isLoopback(true) };",
         "permit(principal,action,resource) when { ip(\"1.2.3.4\").isMulticast(true) };",
-        "permit(principal,action,resource) when { ip(\"1.2.3.4\").isInRange() };"
-    };
+        "permit(principal,action,resource) when { ip(\"1.2.3.4\").isInRange() };",
+        "permit(principal,action,resource) when { ip(\"1.2.3.4\").isIpv4() };",
+        "permit(principal,action,resource) when { ip(\"1.2.3.4\").isInRange(ip(\"1.2.3.0/24\")) };"
+    ];
+
+    public static TheoryData<string> ParserSeeds
+    {
+        get
+        {
+            TheoryData<string> seeds = new();
+            foreach (string seed in PolicySeeds)
+            {
+                seeds.Add(seed);
+            }
+
+            return seeds;
+        }
+    }
 }
