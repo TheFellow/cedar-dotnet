@@ -169,6 +169,71 @@ public sealed class BatchAuthorizationTests
     }
 
     [Fact]
+    public void ContextVariableSharedAcrossAttributes_SubstitutesAll()
+    {
+        PolicySet policies = Set(("ctx", """
+            permit(principal, action, resource)
+            when { context.a == 42 }
+            when { context.b == 42 }
+            when { context.c == 42 };
+            """));
+        BatchRequest request = new(
+            Alice,
+            Read,
+            Doc1,
+            Record(
+                ("a", BatchVariable.Variable("key")),
+                ("b", BatchVariable.Variable("key")),
+                ("c", BatchVariable.Variable("key"))))
+        {
+            Variables = Values(("key", [new CedarLong(41), new CedarLong(42)]))
+        };
+
+        IReadOnlyList<BatchResult> results = Collect(policies.All(), request);
+
+        Assert.Equal(new[] { Decision.Deny, Decision.Allow }, results.Select(static result => result.Decision));
+        Assert.All(results, static result => Assert.Empty(result.Diagnostic.Errors));
+
+        CedarLong[] expectedValues = [new CedarLong(41), new CedarLong(42)];
+        for (int index = 0; index < expectedValues.Length; index++)
+        {
+            CedarLong value = expectedValues[index];
+            Assert.Equal(
+                new Request(Alice, Read, Doc1, Record(("a", value), ("b", value), ("c", value))),
+                results[index].Request);
+            Assert.Equal(value, results[index].Values["key"]);
+        }
+    }
+
+    [Fact]
+    public void SharedRecordVariable_CannotBypassForbid()
+    {
+        PolicySet policies = Set(
+            ("permit", "permit(principal, action, resource);"),
+            ("forbid", "forbid(principal, action, resource) when { context.b == \"bad\" };"));
+        BatchRequest request = new(
+            Alice,
+            Read,
+            Doc1,
+            Record(("a", BatchVariable.Variable("key")), ("b", BatchVariable.Variable("key"))))
+        {
+            Variables = Values(("key", [new CedarString("good"), new CedarString("bad")]))
+        };
+
+        IReadOnlyList<BatchResult> results = Collect(policies.All(), request);
+
+        BatchResult bad = results.Single(static result => result.Values["key"].Equals(new CedarString("bad")));
+        Assert.Equal(Decision.Deny, bad.Decision);
+        DiagnosticReason reason = Assert.Single(bad.Diagnostic.Reasons);
+        Assert.Equal(new PolicyId("forbid"), reason.PolicyId);
+        Assert.Empty(bad.Diagnostic.Errors);
+
+        BatchResult good = results.Single(static result => result.Values["key"].Equals(new CedarString("good")));
+        Assert.Equal(Decision.Allow, good.Decision);
+        Assert.Empty(good.Diagnostic.Errors);
+    }
+
+    [Fact]
     public void StaticContextValue_Works_WithoutVariables()
     {
         PolicySet policies = Set(("ctx", """
