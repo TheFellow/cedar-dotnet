@@ -26,14 +26,16 @@ public sealed record CedarDuration(long Value) : CedarValue
         }
 
         int index = 0;
-        long sign = 1;
+        bool negative = false;
+        ulong limit = long.MaxValue;
         if (value[index] == '-')
         {
-            sign = -1;
+            negative = true;
+            limit++;
             index++;
         }
 
-        long total = 0;
+        ulong total = 0;
         int unitIndex = 0;
 
         while (index < value.Length)
@@ -43,18 +45,17 @@ public sealed record CedarDuration(long Value) : CedarValue
                 throw new FormatException("Expected a numeric quantity before the unit.");
             }
 
-            long quantity = 0;
-            try
+            ulong quantity = 0;
+            while (index < value.Length && char.IsAsciiDigit(value[index]))
             {
-                while (index < value.Length && char.IsAsciiDigit(value[index]))
+                ulong digit = (ulong)(value[index] - '0');
+                if (quantity > (limit - digit) / 10)
                 {
-                    quantity = checked((quantity * 10) + (value[index] - '0'));
-                    index++;
+                    throw new FormatException("Duration value overflows the valid int64 range.");
                 }
-            }
-            catch (OverflowException)
-            {
-                throw new FormatException("Duration value overflows the valid int64 range.");
+
+                quantity = (quantity * 10) + digit;
+                index++;
             }
 
             string unit = ReadUnit(value, ref index);
@@ -65,17 +66,24 @@ public sealed record CedarDuration(long Value) : CedarValue
             }
 
             unitIndex = nextUnitIndex + 1;
-            try
-            {
-                total = checked(total + (quantity * OrderedUnits[nextUnitIndex].Milliseconds));
-            }
-            catch (OverflowException)
+            ulong millis = (ulong)OrderedUnits[nextUnitIndex].Milliseconds;
+            if (quantity > limit / millis)
             {
                 throw new FormatException("Duration value overflows the valid int64 range.");
             }
+
+            ulong product = quantity * millis;
+            if (total > limit - product)
+            {
+                throw new FormatException("Duration value overflows the valid int64 range.");
+            }
+
+            total += product;
         }
 
-        return new CedarDuration(sign * total);
+        return negative
+            ? new CedarDuration(unchecked((long)(0UL - total)))
+            : new CedarDuration((long)total);
     }
 
     public long ToDays()
@@ -182,25 +190,25 @@ public sealed record CedarDuration(long Value) : CedarValue
         }
 
         StringBuilder builder = new();
-        long remaining = Value;
+        ulong remaining = unchecked((ulong)Value);
 
-        if (remaining < 0)
+        if (Value < 0)
         {
             builder.Append('-');
-            remaining = -remaining;
+            remaining = unchecked(0UL - remaining);
         }
 
         foreach ((string unit, long milliseconds) in OrderedUnits)
         {
-            long quantity = remaining / milliseconds;
-            if (quantity <= 0)
+            ulong millis = (ulong)milliseconds;
+            ulong quantity = remaining / millis;
+            if (quantity > 0)
             {
-                continue;
+                builder.Append(quantity.ToString(CultureInfo.InvariantCulture));
+                builder.Append(unit);
             }
 
-            builder.Append(quantity.ToString(CultureInfo.InvariantCulture));
-            builder.Append(unit);
-            remaining %= milliseconds;
+            remaining %= millis;
         }
 
         return builder.ToString();

@@ -42,6 +42,12 @@ public sealed class CedarDurationTests
     [InlineData("-60s60000ms", "-2m")]
     [InlineData("-62m", "-1h2m")]
     [InlineData("-2m3600s", "-1h2m")]
+    [InlineData("2147483648ms", "24d20h31m23s648ms")]
+    [InlineData("106751991167d7h12m55s807ms", "106751991167d7h12m55s807ms")]
+    [InlineData("-106751991167d7h12m55s807ms", "-106751991167d7h12m55s807ms")]
+    [InlineData("-106751991167d7h12m55s808ms", "-106751991167d7h12m55s808ms")]
+    [InlineData("-9223372036854775807ms", "-106751991167d7h12m55s807ms")]
+    [InlineData("-9223372036854775808ms", "-106751991167d7h12m55s808ms")]
     public void ParseProducesCanonicalString(string input, string expected)
     {
         CedarAssert.CedarText(CedarDuration.Parse(input), "duration(\"" + expected + "\")");
@@ -216,6 +222,15 @@ public sealed class CedarDurationTests
         CedarAssert.CedarText(new CedarDuration(42), "duration(\"42ms\")");
     }
 
+    [Theory]
+    [InlineData(long.MaxValue, "duration(\"106751991167d7h12m55s807ms\")")]
+    [InlineData(-long.MaxValue, "duration(\"-106751991167d7h12m55s807ms\")")]
+    [InlineData(long.MinValue, "duration(\"-106751991167d7h12m55s808ms\")")]
+    public void MarshalCedarFormatsExtremeDurations(long value, string expected)
+    {
+        CedarAssert.CedarText(new CedarDuration(value), expected);
+    }
+
     [Fact]
     public void JsonRoundTripUsesDurationExtension()
     {
@@ -225,6 +240,18 @@ public sealed class CedarDurationTests
         ICedarData actual = CedarJson.DeserializeData(json);
 
         Assert.Equal("{\"__extn\":{\"fn\":\"duration\",\"arg\":\"42ms\"}}", json);
+        CedarAssert.Equal(expected, Assert.IsType<CedarDuration>(actual));
+    }
+
+    [Fact]
+    public void JsonRoundTripSupportsMinDuration()
+    {
+        CedarDuration expected = new(long.MinValue);
+
+        string json = CedarJson.SerializeData(expected);
+        ICedarData actual = CedarJson.DeserializeData(json);
+
+        Assert.Equal("{\"__extn\":{\"fn\":\"duration\",\"arg\":\"-106751991167d7h12m55s808ms\"}}", json);
         CedarAssert.Equal(expected, Assert.IsType<CedarDuration>(actual));
     }
 
@@ -255,6 +282,22 @@ public sealed class CedarDurationTests
     }
 
     [Fact]
+    public void ParseAcceptsMinValidDuration()
+    {
+        CedarDuration duration = CedarDuration.Parse("-106751991167d7h12m55s808ms");
+
+        Assert.Equal(long.MinValue, duration.Value);
+    }
+
+    [Fact]
+    public void ParseAcceptsMinValidMilliseconds()
+    {
+        CedarDuration duration = CedarDuration.Parse("-9223372036854775808ms");
+
+        Assert.Equal(long.MinValue, duration.Value);
+    }
+
+    [Fact]
     public void ParseAcceptsValueExceedingInt32Max()
     {
         CedarDuration duration = CedarDuration.Parse("2147483648ms");
@@ -272,5 +315,15 @@ public sealed class CedarDurationTests
     public void ParseRejectsTotalAccumulationOverflowAtBoundary()
     {
         Assert.Throws<FormatException>(() => CedarDuration.Parse("106751991167d7h12m55s808ms"));
+    }
+
+    [Theory]
+    [InlineData("-106751991167d7h12m55s809ms")]
+    [InlineData("-106751991168d")]
+    [InlineData("-9223372036854775809ms")]
+    [InlineData("-9223372036854775s809ms")]
+    public void ParseRejectsNegativeOverflow(string input)
+    {
+        Assert.Throws<FormatException>(() => CedarDuration.Parse(input));
     }
 }
