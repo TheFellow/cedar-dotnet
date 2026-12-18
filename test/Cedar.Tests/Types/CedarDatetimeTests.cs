@@ -79,6 +79,8 @@ public sealed class CedarDatetimeTests
     [InlineData("-292275055-05-17T16:47:04.192Z", "datetime(\"-292275055-05-17T16:47:04.192Z\")")]
     [InlineData("-292275055-05-17T15:47:04.192-0100", "datetime(\"-292275055-05-17T16:47:04.192Z\")")]
     [InlineData("-292275055-05-17T17:47:04.192+0100", "datetime(\"-292275055-05-17T16:47:04.192Z\")")]
+    [InlineData("+292278994-08-17", "datetime(\"+292278994-08-17T00:00:00.000Z\")")]
+    [InlineData("-292275055-05-18", "datetime(\"-292275055-05-18T00:00:00.000Z\")")]
     public void ParseAcceptsExpandedYearForms(string input, string expected)
     {
         CedarAssert.CedarText(CedarDatetime.Parse(input), expected);
@@ -162,6 +164,10 @@ public sealed class CedarDatetimeTests
     [InlineData("-292275055-05-17T16:47:04.191Z", "timestamp out of range")]
     [InlineData("-292275055-05-17T15:47:04.191-0100", "timestamp out of range")]
     [InlineData("-292275055-05-17T17:47:04.191+0100", "timestamp out of range")]
+    [InlineData("+292278994-08-18", "timestamp out of range")]
+    [InlineData("+999999999-01-01", "timestamp out of range")]
+    [InlineData("-292275055-05-17", "timestamp out of range")]
+    [InlineData("-999999999-01-01", "timestamp out of range")]
     public void ParseRejectsInvalidInputsWithUpstreamAlignedMessages(string input, string expectedMessage)
     {
         FormatException exception = Assert.Throws<FormatException>(() => CedarDatetime.Parse(input));
@@ -184,6 +190,10 @@ public sealed class CedarDatetimeTests
     [InlineData("-292275055-05-17T16:47:04.191Z")]
     [InlineData("-292275055-05-17T15:47:04.191-0100")]
     [InlineData("-292275055-05-17T17:47:04.191+0100")]
+    [InlineData("+292278994-08-18")]
+    [InlineData("+999999999-01-01")]
+    [InlineData("-292275055-05-17")]
+    [InlineData("-999999999-01-01")]
     public void ParseRejectsInvalidExpandedYearInputs(string input)
     {
         Assert.Throws<FormatException>(() => CedarDatetime.Parse(input));
