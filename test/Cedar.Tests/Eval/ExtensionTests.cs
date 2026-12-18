@@ -193,6 +193,33 @@ public sealed class ExtensionTests
         Assert.Equal(0, dto.Second);
     }
 
+    [Theory]
+    [InlineData("1970-01-01T00:00:00Z", "1970-01-01")]
+    [InlineData("1969-12-31T23:59:59.999Z", "1969-12-31")]
+    [InlineData("1969-12-31T00:00:00Z", "1969-12-31")]
+    [InlineData("1969-12-30T23:59:59.999Z", "1969-12-30")]
+    public void ToDate_FloorsToDayBoundary(string input, string expected)
+    {
+        Assert.Equal(CedarDatetime.Parse(expected), Invoke("toDate", CedarDatetime.Parse(input)));
+    }
+
+    [Fact]
+    public void ToDate_MaxInt64()
+    {
+        Assert.Equal(
+            new CedarDatetime(9_223_372_036_828_800_000L),
+            Invoke("toDate", new CedarDatetime(long.MaxValue)));
+    }
+
+    [Fact]
+    public void ToDate_ThrowsOnOverflowAtMinInt64()
+    {
+        EvalException ex = Assert.Throws<EvalException>(() => Invoke("toDate", new CedarDatetime(long.MinValue)));
+
+        Assert.Contains(EvalErrors.Overflow, ex.Message, StringComparison.Ordinal);
+        Assert.Contains("while attempting to compute date", ex.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ToTime_ReturnsTimeDuration()
     {
@@ -200,6 +227,22 @@ public sealed class ExtensionTests
         ICedarData result = Invoke("toTime", dt);
         CedarDuration duration = Assert.IsType<CedarDuration>(result);
         Assert.True(duration.Value > 0);
+    }
+
+    [Theory]
+    [InlineData("1970-01-01T00:00:00Z", 0L)]
+    [InlineData("1969-12-31T23:59:59.999Z", 86_399_999L)]
+    [InlineData("1969-12-31T00:00:00Z", 0L)]
+    [InlineData("1969-12-31T14:00:00Z", 50_400_000L)]
+    public void ToTime_IsNonNegativeTimeOfDay(string input, long expectedMillis)
+    {
+        Assert.Equal(new CedarDuration(expectedMillis), Invoke("toTime", CedarDatetime.Parse(input)));
+    }
+
+    [Fact]
+    public void ToTime_MinInt64()
+    {
+        Assert.Equal(new CedarDuration(60_424_192L), Invoke("toTime", new CedarDatetime(long.MinValue)));
     }
 
     [Fact]

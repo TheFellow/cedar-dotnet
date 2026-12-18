@@ -11,14 +11,32 @@ internal static class DatetimeExtensions
     public static ICedarData ToDate(ICedarData[] args)
     {
         CedarDatetime value = TypeConversion.ValueToDatetime(args[0]);
-        long millis = value.Value - (value.Value % CedarConsts.MillisPerDay);
-        return new CedarDatetime(millis);
+        long rem = value.Value % CedarConsts.MillisPerDay;
+        if (rem < 0)
+        {
+            rem += CedarConsts.MillisPerDay;
+        }
+
+        try
+        {
+            return new CedarDatetime(checked(value.Value - rem));
+        }
+        catch (OverflowException)
+        {
+            throw new EvalException($"{EvalErrors.Overflow} while attempting to compute date");
+        }
     }
 
     public static ICedarData ToTime(ICedarData[] args)
     {
         CedarDatetime value = TypeConversion.ValueToDatetime(args[0]);
-        return new CedarDuration(value.Value % CedarConsts.MillisPerDay);
+        long rem = value.Value % CedarConsts.MillisPerDay;
+        if (rem < 0)
+        {
+            rem += CedarConsts.MillisPerDay;
+        }
+
+        return new CedarDuration(rem);
     }
 
     public static ICedarData Offset(ICedarData[] args)
