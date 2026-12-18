@@ -614,6 +614,25 @@ public sealed class SchemaJsonTests
         Assert.Equal("entity \"Foo\" shape: type \"Record\" cannot have \"name\"", exception.Message);
     }
 
+    [Theory]
+    [InlineData("""{"":{"commonTypes":{"R":{"type":"Record","attributes":{"a":{"type":"Long"}}}},"entityTypes":{"A":{"shape":{"type":"R"}}},"actions":{}}}""")]
+    [InlineData("""{"":{"commonTypes":{"R":{"type":"Record","attributes":{}}},"entityTypes":{"A":{"shape":{"type":"EntityOrCommon","name":"R"}}},"actions":{}}}""")]
+    [InlineData("""{"":{"entityTypes":{"A":{"shape":{"type":"String"}}},"actions":{}}}""")]
+    public void UnmarshalJson_EntityShapeNonRecord_Throws(string json)
+    {
+        Assert.Throws<JsonException>(() => SchemaDocument.UnmarshalJson(json));
+    }
+
+    [Fact]
+    public void UnmarshalJson_EntityShapeNonRecord_Message()
+    {
+        const string json = """{"":{"entityTypes":{"A":{"shape":{"type":"String"}}},"actions":{}}}""";
+
+        JsonException exception = Assert.Throws<JsonException>(() => SchemaDocument.UnmarshalJson(json));
+
+        Assert.Equal("entity \"A\" shape: type \"String\" is not supported, must be \"Record\"", exception.Message);
+    }
+
     [Fact]
     public void UnmarshalJson_EmptyNamespaceAnnotations_Throws()
     {

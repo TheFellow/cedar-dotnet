@@ -292,13 +292,19 @@ internal static class SchemaJsonConverter
             RecordType? shape = null;
             if (pair.Value.Shape is not null)
             {
+                string shapeType;
                 try
                 {
-                    CheckTypeMembers(pair.Value.Shape);
+                    shapeType = CheckTypeMembers(pair.Value.Shape);
                 }
                 catch (JsonException exception)
                 {
                     throw new JsonException($"entity \"{pair.Key}\" shape: {exception.Message}", exception);
+                }
+
+                if (shapeType != "Record")
+                {
+                    throw new JsonException($"entity \"{pair.Key}\" shape: type \"{shapeType}\" is not supported, must be \"Record\"");
                 }
 
                 shape = FromJsonRecordType($"{namespaceName}:entity {pair.Key} shape", pair.Value.Shape);
