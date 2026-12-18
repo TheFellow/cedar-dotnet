@@ -527,6 +527,26 @@ internal sealed class TypeChecker
             issues.Add(rightExpectation);
         }
 
+        if (issues.Count == 0
+            && leftType is not null
+            && rightType is not null
+            && !string.Equals(CedarTypeOps.CedarTypeName(leftType), CedarTypeOps.CedarTypeName(rightType), StringComparison.Ordinal))
+        {
+            // The Long special-casing mirrors Rust Cedar's error messages.
+            if (leftType is CedarLongType)
+            {
+                issues.Add(UnexpectedType("Long", rightType));
+            }
+            else if (rightType is CedarLongType)
+            {
+                issues.Add(UnexpectedType("Long", leftType));
+            }
+            else
+            {
+                issues.Add(UnexpectedType(CedarTypeOps.CedarTypeName(leftType), rightType));
+            }
+        }
+
         return (CedarBoolType.Instance, caps, issues);
     }
 

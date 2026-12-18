@@ -260,6 +260,23 @@ public sealed class TypeCheckerTests
     }
 
     [Theory]
+    [MemberData(nameof(SameTypeComparisonNodeCases))]
+    public void TypeOfExpr_ComparisonNodesAllowMatchingOperandTypes(object exprObj)
+    {
+        var result = Check((INode)exprObj);
+
+        AssertTypeName(result.Type, "Bool");
+        Assert.Empty(result.Errors);
+    }
+
+    public static IEnumerable<object[]> SameTypeComparisonNodeCases()
+    {
+        yield return [new NodeLessThan(Long(1), Long(2))];
+        yield return [new NodeLessThan(Call("datetime", Str("2020-01-01")), Call("datetime", Str("2021-01-01")))];
+        yield return [new NodeLessThanOrEqual(Call("duration", Str("1h")), Call("duration", Str("2h")))];
+    }
+
+    [Theory]
     [MemberData(nameof(ArithmeticNodeCases))]
     public void TypeOfExpr_ArithmeticNodesRequireLongOperands(object exprObj)
     {

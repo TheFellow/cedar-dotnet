@@ -57,6 +57,16 @@ public sealed class PolicyValidatorTests
         yield return [ValidationMode.Strict, "policy9", optionalityMismatch];
     }
 
+    public static IEnumerable<object[]> ComparisonSameTypeCases()
+    {
+        foreach (ValidationMode mode in ValidationModes())
+        {
+            yield return [mode, "policy0", "for policy `policy0`, unexpected type: expected Long but saw datetime"];
+            yield return [mode, "policy1", "for policy `policy1`, unexpected type: expected Long but saw datetime"];
+            yield return [mode, "policy2", "for policy `policy2`, unexpected type: expected datetime but saw duration"];
+        }
+    }
+
     [Theory]
     [MemberData(nameof(CapabilityExpressionCases))]
     public void ValidatePolicy_TracksCapabilitiesOnArbitraryExpressions(ValidationMode mode, string policyId, string? expectedError)
@@ -76,6 +86,13 @@ public sealed class PolicyValidatorTests
     public void ValidatePolicy_RejectsRecordOptionalityMismatchInStrictMode(ValidationMode mode, string policyId, string? expectedError)
     {
         AssertFixturePolicy("lub_record_optionality", mode, policyId, expectedError);
+    }
+
+    [Theory]
+    [MemberData(nameof(ComparisonSameTypeCases))]
+    public void ValidatePolicy_RequiresMatchingComparisonOperandTypes(ValidationMode mode, string policyId, string expectedError)
+    {
+        AssertFixturePolicy("comparison_same_type", mode, policyId, expectedError);
     }
 
     [Fact]
