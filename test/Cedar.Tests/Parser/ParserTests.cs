@@ -255,10 +255,12 @@ public sealed class ParserTests
         Assert.Equal("context", variable.Name.Value);
     }
 
-    [Fact]
-    public void ParseDoubleNegateWithLiteralFolding()
+    [Theory]
+    [InlineData("!--1")]
+    [InlineData("!-(-1)")]
+    public void ParseDoubleNegateWithLiteralFolding(string expression)
     {
-        PolicyAst policy = ParseSingle("permit(principal, action, resource) when { !--1 };");
+        PolicyAst policy = ParseSingle($"permit(principal, action, resource) when {{ {expression} }};");
 
         NodeNot not = Assert.IsType<NodeNot>(Assert.Single(policy.Conditions));
         NodeNegate negate = Assert.IsType<NodeNegate>(not.Arg);

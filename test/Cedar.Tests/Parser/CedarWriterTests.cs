@@ -74,6 +74,54 @@ public sealed class CedarWriterTests
             CedarWriter.Write(policy));
     }
 
+    [Theory]
+    [InlineData(
+        "permit(principal, action, resource) when { --0 };",
+        "permit(principal, action, resource)\n  when { -(0) };",
+        0L,
+        false)]
+    [InlineData(
+        "permit(principal, action, resource) when { -(5) };",
+        "permit(principal, action, resource)\n  when { -(5) };",
+        5L,
+        false)]
+    [InlineData(
+        "permit(principal, action, resource) when { -(-1) };",
+        "permit(principal, action, resource)\n  when { -(-1) };",
+        -1L,
+        false)]
+    [InlineData(
+        "permit(principal, action, resource) when { !--1 };",
+        "permit(principal, action, resource)\n  unless { -(-1) };",
+        -1L,
+        true)]
+    public void NegateOfLongLiteralWritesParenthesized(string source, string expectedWritten, long expectedValue, bool expectedNot)
+    {
+        PolicyAst policy = ParseSingle(source);
+        AssertNegatedLongCondition(policy, expectedValue, expectedNot);
+
+        string written = CedarWriter.Write(policy);
+        Assert.Equal(expectedWritten, written);
+
+        PolicyAst reparsed = ParseSingle(written);
+        AssertNegatedLongCondition(reparsed, expectedValue, expectedNot);
+        Assert.Equal(written, CedarWriter.Write(reparsed));
+    }
+
+    [Theory]
+    [InlineData(
+        "permit(principal, action, resource) when { -context };",
+        "permit(principal, action, resource)\n  when { -context };")]
+    [InlineData(
+        "permit(principal, action, resource) when { -(2 + 3) };",
+        "permit(principal, action, resource)\n  when { -(2 + 3) };")]
+    public void NegateOfNonLongWritesAsBefore(string source, string expectedWritten)
+    {
+        PolicyAst policy = ParseSingle(source);
+
+        Assert.Equal(expectedWritten, CedarWriter.Write(policy));
+    }
+
     [Fact]
     public void WriteParenthesizesWhenNeededForSubtraction()
     {
@@ -252,6 +300,20 @@ public sealed class CedarWriterTests
     {
         PolicyAst[] policies = CedarParser.ParsePolicies(source);
         return Assert.Single(policies);
+    }
+
+    private static void AssertNegatedLongCondition(PolicyAst policy, long expectedValue, bool expectedNot)
+    {
+        INode condition = Assert.Single(policy.Conditions);
+        if (expectedNot)
+        {
+            NodeNot not = Assert.IsType<NodeNot>(condition);
+            condition = not.Arg;
+        }
+
+        NodeNegate negate = Assert.IsType<NodeNegate>(condition);
+        NodeValue value = Assert.IsType<NodeValue>(negate.Arg);
+        Assert.Equal(new CedarLong(expectedValue), Assert.IsType<CedarLong>(value.Value));
     }
 
     private static PolicyAst BuildPolicy(INode expression)

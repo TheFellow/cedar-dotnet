@@ -248,8 +248,21 @@ internal static class CedarWriter
                 WriteNode(builder, not.Arg, PrecUnary);
                 break;
             case NodeNegate negate:
+                // The parser folds a '-' that is directly followed by an integer token into the
+                // long literal, so Negate(Long(0)) written as "-0" would read back as Long(0).
+                // Parenthesize negated long literals so that we read back what we write (matches Rust).
                 builder.Append('-');
-                WriteNode(builder, negate.Arg, PrecUnary);
+                if (negate.Arg is NodeValue { Value: CedarLong })
+                {
+                    builder.Append('(');
+                    WriteNode(builder, negate.Arg, PrecPrimary);
+                    builder.Append(')');
+                }
+                else
+                {
+                    WriteNode(builder, negate.Arg, PrecUnary);
+                }
+
                 break;
             case NodeAccess access:
                 WriteNode(builder, access.Arg, PrecAccess);
