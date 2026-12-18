@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Cedar.Ast;
 using Cedar.Core;
 using Cedar.Types;
@@ -61,9 +62,66 @@ public sealed class PolicyValidatorTests
     {
         foreach (ValidationMode mode in ValidationModes())
         {
-            yield return [mode, "policy0", "for policy `policy0`, unexpected type: expected Long but saw datetime"];
-            yield return [mode, "policy1", "for policy `policy1`, unexpected type: expected Long but saw datetime"];
-            yield return [mode, "policy2", "for policy `policy2`, unexpected type: expected datetime but saw duration"];
+            yield return [mode, "policy0", new[] { "for policy `policy0`, unexpected type: expected Long but saw datetime" }];
+            yield return [mode, "policy1", new[] { "for policy `policy1`, unexpected type: expected Long but saw datetime" }];
+            yield return [mode, "policy2", new[] { "for policy `policy2`, unexpected type: expected datetime but saw duration" }];
+            yield return [mode, "policy3", new[] { "for policy `policy3`, unexpected type: expected Long but saw duration" }];
+            yield return [mode, "policy4", new[] { "for policy `policy4`, unexpected type: expected Long but saw duration" }];
+            yield return [mode, "policy5", new[] { "for policy `policy5`, unexpected type: expected duration but saw datetime" }];
+            yield return [mode, "policy6", new[] { "for policy `policy6`, unexpected type: expected datetime but saw duration" }];
+            yield return [mode, "policy7", new[] { "for policy `policy7`, unexpected type: expected Long but saw datetime" }];
+            yield return [mode, "policy8", new[] { "for policy `policy8`, unexpected type: expected Long but saw duration" }];
+            yield return [mode, "policy9", new[] { "for policy `policy9`, unexpected type: expected datetime but saw duration" }];
+            yield return [mode, "policy10", Array.Empty<string>()];
+            yield return [mode, "policy11", Array.Empty<string>()];
+            yield return [mode, "policy12", Array.Empty<string>()];
+            yield return [mode, "policy13", new[] { "for policy `policy13`, unexpected type: expected datetime but saw String" }];
+            yield return [mode, "policy14", new[] { "for policy `policy14`, unexpected type: expected Long but saw String" }];
+            yield return [mode, "policy15", new[] { "for policy `policy15`, unexpected type: expected datetime but saw String" }];
+            yield return [mode, "policy16", new[] { "for policy `policy16`, unexpected type: expected duration but saw String" }];
+            yield return [mode, "policy17", new[] { "for policy `policy17`, unexpected type: expected Long but saw decimal" }];
+            yield return [mode, "policy18", new[] { "for policy `policy18`, unexpected type: expected duration but saw decimal" }];
+            yield return
+            [
+                mode,
+                "policy19",
+                new[]
+                {
+                    "for policy `policy19`, unexpected type: expected datetime, or duration, or Long but saw String",
+                    "for policy `policy19`, unexpected type: expected datetime, or duration, or Long but saw String"
+                }
+            ];
+            yield return
+            [
+                mode,
+                "policy20",
+                new[]
+                {
+                    "for policy `policy20`, unexpected type: expected datetime, or duration, or Long but saw __cedar::internal::True",
+                    "for policy `policy20`, unexpected type: expected datetime, or duration, or Long but saw decimal"
+                }
+            ];
+            yield return
+            [
+                mode,
+                "policy21",
+                new[]
+                {
+                    "for policy `policy21`, unexpected type: expected Long but saw String",
+                    "for policy `policy21`, unexpected type: expected Long but saw datetime"
+                }
+            ];
+            yield return [mode, "policy22", new[] { "for policy `policy22`, attribute `missing` in context for Action::\"view\" not found" }];
+            yield return
+            [
+                mode,
+                "policy23",
+                new[]
+                {
+                    "for policy `policy23`, unexpected type: expected Long but saw Bool",
+                    "for policy `policy23`, unexpected type: expected Long but saw String"
+                }
+            ];
         }
     }
 
@@ -90,9 +148,9 @@ public sealed class PolicyValidatorTests
 
     [Theory]
     [MemberData(nameof(ComparisonSameTypeCases))]
-    public void ValidatePolicy_RequiresMatchingComparisonOperandTypes(ValidationMode mode, string policyId, string expectedError)
+    public void ValidatePolicy_RequiresMatchingComparisonOperandTypes(ValidationMode mode, string policyId, string[] expectedErrors)
     {
-        AssertFixturePolicy("comparison_same_type", mode, policyId, expectedError);
+        AssertFixturePolicyErrors("comparison_same_type", mode, policyId, expectedErrors);
     }
 
     [Fact]
@@ -256,5 +314,29 @@ public sealed class PolicyValidatorTests
         {
             Assert.Equal(expectedError, Assert.Single(result.Errors));
         }
+    }
+
+    private static void AssertFixturePolicyErrors(string fixture, ValidationMode mode, string policyId, string[] expectedErrors)
+    {
+        SchemaValidator validator = new(
+            SchemaDocument.UnmarshalCedar(SchemaTestData.LoadFixture(fixture + ".cedarschema")).Resolve(),
+            mode);
+        PolicySet policies = PolicySet.ParseCedar(SchemaTestData.LoadFixture(fixture + ".cedar"));
+        Policy? selected = null;
+        foreach (KeyValuePair<PolicyId, Policy> entry in policies.All())
+        {
+            if (string.Equals(entry.Key.Value, policyId, StringComparison.Ordinal))
+            {
+                selected = entry.Value;
+                break;
+            }
+        }
+
+        Policy policy = Assert.IsType<Policy>(selected);
+        ValidationResult result = validator.ValidatePolicy(policyId, policy);
+        Assert.Equal(expectedErrors.Length == 0, result.IsValid);
+        Assert.Equal(
+            expectedErrors.OrderBy(static error => error, StringComparer.Ordinal).ToArray(),
+            result.Errors.OrderBy(static error => error, StringComparer.Ordinal).ToArray());
     }
 }

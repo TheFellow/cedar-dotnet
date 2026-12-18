@@ -243,12 +243,12 @@ public sealed class TypeCheckerTests
 
     [Theory]
     [MemberData(nameof(ComparisonNodeCases))]
-    public void TypeOfExpr_ComparisonNodesRequireComparableOperands(object exprObj)
+    public void TypeOfExpr_ComparisonNodesReportLongExpectation(object exprObj)
     {
         var result = Check((INode)exprObj);
 
         AssertTypeName(result.Type, "Bool");
-        AssertContainsIssue(result.Errors, "expected datetime, or duration, or Long but saw String");
+        AssertContainsIssue(result.Errors, "expected Long but saw String");
     }
 
     public static IEnumerable<object[]> ComparisonNodeCases()
@@ -257,6 +257,29 @@ public sealed class TypeCheckerTests
         yield return [new NodeLessThanOrEqual(Str("a"), Long(1))];
         yield return [new NodeGreaterThan(Str("a"), Long(1))];
         yield return [new NodeGreaterThanOrEqual(Str("a"), Long(1))];
+    }
+
+    [Theory]
+    [MemberData(nameof(NonComparableComparisonNodeCases))]
+    public void TypeOfExpr_ComparisonNodesReportBothNonComparableOperands(object exprObj)
+    {
+        var result = Check((INode)exprObj);
+
+        AssertTypeName(result.Type, "Bool");
+        Assert.Equal(2, result.Errors.Count);
+        Assert.All(
+            result.Errors,
+            static issue => Assert.Equal(
+                "unexpected type: expected datetime, or duration, or Long but saw String",
+                issue.Message));
+    }
+
+    public static IEnumerable<object[]> NonComparableComparisonNodeCases()
+    {
+        yield return [new NodeLessThan(Str("a"), Str("b"))];
+        yield return [new NodeLessThanOrEqual(Str("a"), Str("b"))];
+        yield return [new NodeGreaterThan(Str("a"), Str("b"))];
+        yield return [new NodeGreaterThanOrEqual(Str("a"), Str("b"))];
     }
 
     [Theory]

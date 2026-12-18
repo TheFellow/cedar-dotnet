@@ -30,10 +30,10 @@ internal sealed class TypeChecker
             NodeIfThenElse nodeIfThenElse => TypeOfIfThenElse(env, nodeIfThenElse, caps),
             NodeEquals nodeEquals => TypeOfEquality(env, nodeEquals.Left, nodeEquals.Right, negated: false, caps),
             NodeNotEquals nodeNotEquals => TypeOfEquality(env, nodeNotEquals.Left, nodeNotEquals.Right, negated: true, caps),
-            NodeLessThan nodeLessThan => TypeOfComparison(env, nodeLessThan.Left, nodeLessThan.Right, caps, ExpectComparable, ExpectComparable),
-            NodeLessThanOrEqual nodeLessThanOrEqual => TypeOfComparison(env, nodeLessThanOrEqual.Left, nodeLessThanOrEqual.Right, caps, ExpectComparable, ExpectComparable),
-            NodeGreaterThan nodeGreaterThan => TypeOfComparison(env, nodeGreaterThan.Left, nodeGreaterThan.Right, caps, ExpectComparable, ExpectComparable),
-            NodeGreaterThanOrEqual nodeGreaterThanOrEqual => TypeOfComparison(env, nodeGreaterThanOrEqual.Left, nodeGreaterThanOrEqual.Right, caps, ExpectComparable, ExpectComparable),
+            NodeLessThan nodeLessThan => TypeOfComparison(env, nodeLessThan.Left, nodeLessThan.Right, caps),
+            NodeLessThanOrEqual nodeLessThanOrEqual => TypeOfComparison(env, nodeLessThanOrEqual.Left, nodeLessThanOrEqual.Right, caps),
+            NodeGreaterThan nodeGreaterThan => TypeOfComparison(env, nodeGreaterThan.Left, nodeGreaterThan.Right, caps),
+            NodeGreaterThanOrEqual nodeGreaterThanOrEqual => TypeOfComparison(env, nodeGreaterThanOrEqual.Left, nodeGreaterThanOrEqual.Right, caps),
             NodeAdd nodeAdd => TypeOfArith(env, nodeAdd.Left, nodeAdd.Right, caps),
             NodeSub nodeSub => TypeOfArith(env, nodeSub.Left, nodeSub.Right, caps),
             NodeMult nodeMult => TypeOfArith(env, nodeMult.Left, nodeMult.Right, caps),
@@ -487,63 +487,51 @@ internal sealed class TypeChecker
         return (CedarBoolType.Instance, caps, issues);
     }
 
-    private delegate ValidationIssue? TypeExpectation(CedarType type);
+    // Mirrors Rust's is_valid_comparison_op_type.
+    private static bool IsComparisonOpType(CedarType type) =>
+        type is CedarLongType
+        || type is CedarExtType { Name.Value: "datetime" or "duration" };
 
-    private static ValidationIssue? ExpectComparable(CedarType type)
-    {
-        if (type is CedarLongType)
-        {
-            return null;
-        }
-
-        if (type is CedarExtType extensionType && (extensionType.Name.Value == "datetime" || extensionType.Name.Value == "duration"))
-        {
-            return null;
-        }
-
-        return UnexpectedType("datetime, or duration, or Long", type);
-    }
+    // Order matches Rust's expected_comparison_op_types.
+    private const string ComparisonOpTypes = "datetime, or duration, or Long";
 
     private (CedarType? Type, CapabilitySet Caps, List<ValidationIssue> Errors) TypeOfComparison(
         RequestEnvironment env,
         INode left,
         INode right,
-        CapabilitySet caps,
-        TypeExpectation expectLeft,
-        TypeExpectation expectRight)
+        CapabilitySet caps)
     {
         List<ValidationIssue> issues = [];
         (CedarType? leftType, _, List<ValidationIssue> leftIssues) = TypeOfExpr(env, left, caps);
         (CedarType? rightType, _, List<ValidationIssue> rightIssues) = TypeOfExpr(env, right, caps);
         issues.AddRange(leftIssues);
         issues.AddRange(rightIssues);
-        if (leftType is not null && expectLeft(leftType) is ValidationIssue leftExpectation)
-        {
-            issues.Add(leftExpectation);
-        }
 
-        if (rightType is not null && expectRight(rightType) is ValidationIssue rightExpectation)
+        // The rather strange special casing of Long below mirrors Rust Cedar's
+        // behavior and resulting error strings.
+        if (leftType is not null && rightType is not null
+            && !(IsComparisonOpType(leftType) && IsComparisonOpType(rightType) && leftType.Equals(rightType)))
         {
-            issues.Add(rightExpectation);
-        }
-
-        if (issues.Count == 0
-            && leftType is not null
-            && rightType is not null
-            && !string.Equals(CedarTypeOps.CedarTypeName(leftType), CedarTypeOps.CedarTypeName(rightType), StringComparison.Ordinal))
-        {
-            // The Long special-casing mirrors Rust Cedar's error messages.
             if (leftType is CedarLongType)
             {
-                issues.Add(UnexpectedType("Long", rightType));
+                issues.Add(UnexpectedType(CedarTypeOps.CedarTypeName(leftType), rightType));
             }
             else if (rightType is CedarLongType)
             {
-                issues.Add(UnexpectedType("Long", leftType));
+                issues.Add(UnexpectedType(CedarTypeOps.CedarTypeName(rightType), leftType));
+            }
+            else if (IsComparisonOpType(leftType))
+            {
+                issues.Add(UnexpectedType(CedarTypeOps.CedarTypeName(leftType), rightType));
+            }
+            else if (IsComparisonOpType(rightType))
+            {
+                issues.Add(UnexpectedType(CedarTypeOps.CedarTypeName(rightType), leftType));
             }
             else
             {
-                issues.Add(UnexpectedType(CedarTypeOps.CedarTypeName(leftType), rightType));
+                issues.Add(UnexpectedType(ComparisonOpTypes, leftType));
+                issues.Add(UnexpectedType(ComparisonOpTypes, rightType));
             }
         }
 
