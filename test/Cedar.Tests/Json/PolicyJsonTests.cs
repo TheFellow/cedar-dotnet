@@ -719,6 +719,38 @@ public sealed class PolicyJsonTests
     }
 
     [Fact]
+    public void UnmarshalJson_ExtensionMethodNoArgs_ThrowsJsonException()
+    {
+        JsonException exception = Assert.Throws<JsonException>(
+            () => UnmarshalPolicyWithConditionBody("""{"isInRange": []}"""));
+
+        Assert.Contains("isInRange", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("requires a receiver argument", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("isIpv4")]
+    [InlineData("lessThan")]
+    [InlineData("toDays")]
+    public void UnmarshalJson_OtherExtensionMethodsNoArgs_ThrowJsonException(string method)
+    {
+        JsonException exception = Assert.Throws<JsonException>(
+            () => UnmarshalPolicyWithConditionBody($$"""{"{{method}}": []}"""));
+
+        Assert.Contains($"method-style extension function `{method}` requires a receiver argument",
+            exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnmarshalJson_ConstructorExtensionNoArgs_NotRejectedForMissingReceiver()
+    {
+        Exception? exception = Xunit.Record.Exception(() => UnmarshalPolicyWithConditionBody("""{"ip": []}"""));
+
+        Assert.True(exception is null
+            || !exception.Message.Contains("requires a receiver argument", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void UnmarshalJson_ValueNode_BoolTrue_IsCedarBoolTrue()
     {
         NodeValue node = UnmarshalConditionValueNode("true");

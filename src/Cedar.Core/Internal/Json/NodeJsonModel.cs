@@ -365,12 +365,17 @@ internal static class NodeJsonModel
 
     private static INode ReadExtensionCall(string name, JsonNode node)
     {
-        if (!ExtensionRegistry.TryGet(name, out _))
+        if (!ExtensionRegistry.TryGet(name, out ExtensionDefinition definition))
         {
             throw new JsonException($"`{name}` is not a known extension function or method");
         }
 
         JsonArray argsNode = AsArray(node, $"extension call '{name}'");
+        if (definition.IsMethod && argsNode.Count == 0)
+        {
+            throw new JsonException($"method-style extension function `{name}` requires a receiver argument");
+        }
+
         ImmutableArray<INode>.Builder args = ImmutableArray.CreateBuilder<INode>(argsNode.Count);
 
         foreach (JsonNode? arg in argsNode)
