@@ -428,4 +428,96 @@ public sealed class SchemaResolverTests
         Assert.IsType<ResolvedLongType>(local.Attributes["kind"].Type);
         Assert.Equal(new EntityType("User"), Assert.IsType<ResolvedEntityType>(doc.Shape.Attributes["owner"].Type).Name);
     }
+
+    [Fact]
+    public void Resolve_ActionTypeInAttributesTagsAndContext()
+    {
+        const string cedar =
+            """
+            entity Staff { grants: Set<Action> } tags Action;
+            action "read" appliesTo { principal: Staff, resource: Staff, context: { grant: Action } };
+            """;
+
+        ResolvedSchema resolved = SchemaDocument.UnmarshalCedar(cedar).Resolve();
+
+        ResolvedEntityType actionType = new(new EntityType("Action"));
+        ResolvedEntity staff = Assert.Single(resolved.Entities).Value;
+        Assert.Equal(new ResolvedSetType(actionType), staff.Shape.Attributes["grants"].Type);
+        Assert.Equal(actionType, staff.Tags);
+        ResolvedAppliesTo appliesTo = Assert.IsType<ResolvedAppliesTo>(Assert.Single(resolved.Actions).Value.AppliesTo);
+        Assert.Equal(actionType, appliesTo.Context.Attributes["grant"].Type);
+    }
+
+    [Theory]
+    [InlineData("action \"root\"; namespace App { entity Staff { grant: Action }; action \"read\"; }", "App::Action")]
+    [InlineData("action \"read\"; namespace App { entity Staff { grant: Action }; }", "Action")]
+    [InlineData("namespace App { entity Staff { grant: Other::Action }; action \"local\"; } namespace Other { action \"read\"; }", "Other::Action")]
+    [InlineData("type Action = Long; namespace App { entity Staff { grant: Action }; action \"read\"; }", "App::Action")]
+    [InlineData("type Action = App::T; namespace App { action \"read\"; type T = Action; entity Staff { grant: T }; }", "App::Action")]
+    public void Resolve_SelectsActionTypeForValueReference(string cedar, string expectedType)
+    {
+        ResolvedSchema resolved = SchemaDocument.UnmarshalCedar(cedar).Resolve();
+
+        ResolvedEntity staff = resolved.Entities[new EntityType("App::Staff")];
+        Assert.Equal(new ResolvedEntityType(new EntityType(expectedType)), staff.Shape.Attributes["grant"].Type);
+    }
+
+    [Fact]
+    public void Resolve_LocalCommonTypeTakesPrecedenceOverImplicitActionType()
+    {
+        const string cedar = """
+            namespace App {
+                type Action = Long;
+                entity Staff { grant: Action };
+                action "read";
+            }
+            """;
+
+        ResolvedSchema resolved = SchemaDocument.UnmarshalCedar(cedar).Resolve();
+
+        ResolvedEntity staff = resolved.Entities[new EntityType("App::Staff")];
+        Assert.IsType<ResolvedLongType>(staff.Shape.Attributes["grant"].Type);
+    }
+
+    [Fact]
+    public void Resolve_ExplicitJsonEntityReferenceUsesNamespaceActionType()
+    {
+        const string json = """
+            {
+              "": { "actions": { "root": {} }, "entityTypes": {} },
+              "App": {
+                "actions": { "read": {} },
+                "entityTypes": {
+                  "Staff": {
+                    "shape": {
+                      "type": "Record",
+                      "attributes": { "grant": { "type": "Entity", "name": "Action" } }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+        ResolvedSchema resolved = SchemaDocument.UnmarshalJson(json).Resolve();
+
+        ResolvedEntity staff = resolved.Entities[new EntityType("App::Staff")];
+        Assert.Equal(new ResolvedEntityType(new EntityType("App::Action")), staff.Shape.Attributes["grant"].Type);
+    }
+
+    [Theory]
+    [InlineData("entity Staff { grant: Action };", "undefined type \"Action\"")]
+    [InlineData("action \"read\"; namespace Empty {} entity Staff { grant: Empty::Action };", "undefined type \"Empty::Action\"")]
+    [InlineData("namespace Other { action \"read\"; } namespace App { entity Staff { grant: Action }; }", "undefined type \"Action\"")]
+    [InlineData("entity Staff in Action; action \"read\";", "undefined entity type \"Action\"")]
+    [InlineData("entity Endpoint; action \"read\" appliesTo { principal: Action, resource: Endpoint };", "principal: undefined entity type \"Action\"")]
+    [InlineData("entity Staff; action \"read\" appliesTo { principal: Staff, resource: Action };", "resource: undefined entity type \"Action\"")]
+    public void Resolve_RejectsUnknownActionTypesAndActionEntityRoles(string cedar, string message)
+    {
+        SchemaDocument schema = SchemaDocument.UnmarshalCedar(cedar);
+
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => schema.Resolve());
+
+        Assert.Contains(message, exception.Message, StringComparison.Ordinal);
+    }
 }

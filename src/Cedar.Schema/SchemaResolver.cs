@@ -32,6 +32,7 @@ public static class SchemaResolver
 
         private readonly HashSet<EntityType> _entityTypes = [];
         private readonly HashSet<EntityType> _enumTypes = [];
+        private readonly HashSet<EntityType> _actionTypes = [];
         private readonly Dictionary<string, SchemaType> _commonTypes = new(StringComparer.Ordinal);
         private readonly HashSet<EntityUid> _declaredActions = [];
         private readonly Dictionary<EntityUid, ResolvedAction> _actions = [];
@@ -258,6 +259,11 @@ public static class SchemaResolver
             }
 
             EntityType actionType = new(QualifyActionType(namespaceName));
+            if (declaration.Actions.Count != 0)
+            {
+                _actionTypes.Add(actionType);
+            }
+
             foreach (string name in declaration.Actions.Keys)
             {
                 _declaredActions.Add(new EntityUid(actionType, new CedarString(name)));
@@ -282,7 +288,7 @@ public static class SchemaResolver
                 {
                     try
                     {
-                        parents.Add(ResolveEntityTypeRef(namespaceName, parentType));
+                        parents.Add(ResolveEntityTypeRef(namespaceName, parentType, IsDeclaredEntityType));
                     }
                     catch (InvalidOperationException exception)
                     {
@@ -383,7 +389,7 @@ public static class SchemaResolver
             {
                 try
                 {
-                    principals.Add(ResolveEntityTypeRef(namespaceName, principal));
+                    principals.Add(ResolveEntityTypeRef(namespaceName, principal, IsDeclaredEntityType));
                 }
                 catch (InvalidOperationException exception)
                 {
@@ -396,7 +402,7 @@ public static class SchemaResolver
             {
                 try
                 {
-                    resources.Add(ResolveEntityTypeRef(namespaceName, resource));
+                    resources.Add(ResolveEntityTypeRef(namespaceName, resource, IsDeclaredEntityType));
                 }
                 catch (InvalidOperationException exception)
                 {
@@ -452,7 +458,7 @@ public static class SchemaResolver
                 ExtensionType extensionType => new ResolvedExtensionType(extensionType.Name),
                 SetType setType => new ResolvedSetType(ResolveType(namespaceName, setType.Element)),
                 RecordType recordType => ResolveRecordType(namespaceName, recordType),
-                EntityTypeRef entityTypeRef => new ResolvedEntityType(ResolveEntityTypeRef(namespaceName, entityTypeRef.Name)),
+                EntityTypeRef entityTypeRef => new ResolvedEntityType(ResolveEntityTypeRef(namespaceName, entityTypeRef.Name, IsValueEntityType)),
                 TypeRef typeRef => ResolveTypeRef(namespaceName, typeRef),
                 _ => throw new InvalidOperationException($"unknown schema type: {type.GetType().FullName}")
             };
@@ -484,13 +490,19 @@ public static class SchemaResolver
             };
         }
 
-        private EntityType ResolveEntityTypeRef(string namespaceName, EntityType entityType)
+        private bool IsDeclaredEntityType(EntityType entityType) =>
+            _entityTypes.Contains(entityType) || _enumTypes.Contains(entityType);
+
+        private bool IsValueEntityType(EntityType entityType) =>
+            IsDeclaredEntityType(entityType) || _actionTypes.Contains(entityType);
+
+        private static EntityType ResolveEntityTypeRef(string namespaceName, EntityType entityType, Func<EntityType, bool> isEntityType)
         {
             string value = entityType.Value;
             if (ContainsNamespaceSeparator(value))
             {
                 EntityType qualified = new(value);
-                if (_entityTypes.Contains(qualified) || _enumTypes.Contains(qualified))
+                if (isEntityType(qualified))
                 {
                     return qualified;
                 }
@@ -501,14 +513,14 @@ public static class SchemaResolver
             if (!string.IsNullOrEmpty(namespaceName))
             {
                 EntityType qualified = new(namespaceName + "::" + value);
-                if (_entityTypes.Contains(qualified) || _enumTypes.Contains(qualified))
+                if (isEntityType(qualified))
                 {
                     return qualified;
                 }
             }
 
             EntityType bare = new(value);
-            if (_entityTypes.Contains(bare) || _enumTypes.Contains(bare))
+            if (isEntityType(bare))
             {
                 return bare;
             }
@@ -518,74 +530,34 @@ public static class SchemaResolver
 
         private ResolvedType ResolveTypeRef(string namespaceName, TypeRef typeRef)
         {
-            if (ContainsNamespaceSeparator(typeRef.Name))
+            string path = ResolveTypeRefPath(namespaceName, typeRef);
+            if (path.StartsWith("__cedar::", StringComparison.Ordinal))
             {
-                return ResolveQualifiedTypeRef(typeRef);
+                string builtinName = path["__cedar::".Length..];
+                return LookupBuiltin(builtinName)
+                    ?? throw new InvalidOperationException($"undefined built-in type \"{typeRef.Name}\"");
             }
 
-            if (!string.IsNullOrEmpty(namespaceName))
+            if (_commonTypes.TryGetValue(path, out SchemaType? commonType))
             {
-                string qualifiedPath = namespaceName + "::" + typeRef.Name;
-                if (_commonTypes.TryGetValue(qualifiedPath, out SchemaType? commonType))
-                {
-                    return ResolveType(namespaceName, commonType);
-                }
-
-                EntityType qualifiedEntity = new(qualifiedPath);
-                if (_entityTypes.Contains(qualifiedEntity) || _enumTypes.Contains(qualifiedEntity))
-                {
-                    return new ResolvedEntityType(qualifiedEntity);
-                }
+                return ResolveType(ExtractNamespace(path), commonType);
             }
 
-            if (_commonTypes.TryGetValue(typeRef.Name, out SchemaType? bareCommonType))
-            {
-                return ResolveType(string.Empty, bareCommonType);
-            }
-
-            EntityType bareEntity = new(typeRef.Name);
-            if (_entityTypes.Contains(bareEntity) || _enumTypes.Contains(bareEntity))
-            {
-                return new ResolvedEntityType(bareEntity);
-            }
-
-            ResolvedType? builtin = LookupBuiltin(typeRef.Name);
-            if (builtin is not null)
-            {
-                return builtin;
-            }
-
-            throw new InvalidOperationException($"undefined type \"{typeRef.Name}\"");
-        }
-
-        private ResolvedType ResolveQualifiedTypeRef(TypeRef typeRef)
-        {
-            if (typeRef.Name.StartsWith("__cedar::", StringComparison.Ordinal))
-            {
-                string builtinName = typeRef.Name["__cedar::".Length..];
-                ResolvedType? builtin = LookupBuiltin(builtinName);
-                if (builtin is null)
-                {
-                    throw new InvalidOperationException($"undefined built-in type \"{typeRef.Name}\"");
-                }
-
-                return builtin;
-            }
-
-            if (_commonTypes.TryGetValue(typeRef.Name, out SchemaType? commonType))
-            {
-                return ResolveType(ExtractNamespace(typeRef.Name), commonType);
-            }
-
-            EntityType entityType = new(typeRef.Name);
-            if (_entityTypes.Contains(entityType) || _enumTypes.Contains(entityType))
+            EntityType entityType = new(path);
+            if (IsValueEntityType(entityType))
             {
                 return new ResolvedEntityType(entityType);
             }
 
+            if (!ContainsNamespaceSeparator(path) && LookupBuiltin(path) is { } builtin)
+            {
+                return builtin;
+            }
+
             throw new InvalidOperationException($"undefined type \"{typeRef.Name}\"");
         }
 
+        // Value resolution and common-type cycle detection must select the same declaration.
         private string ResolveTypeRefPath(string namespaceName, TypeRef typeRef)
         {
             if (ContainsNamespaceSeparator(typeRef.Name))
@@ -596,7 +568,7 @@ public static class SchemaResolver
             if (!string.IsNullOrEmpty(namespaceName))
             {
                 string qualifiedPath = namespaceName + "::" + typeRef.Name;
-                if (_commonTypes.ContainsKey(qualifiedPath))
+                if (_commonTypes.ContainsKey(qualifiedPath) || IsValueEntityType(new EntityType(qualifiedPath)))
                 {
                     return qualifiedPath;
                 }
