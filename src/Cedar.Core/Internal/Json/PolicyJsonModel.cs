@@ -30,8 +30,12 @@ internal sealed record PolicyJsonModel
 
     [JsonPropertyName("conditions")]
     [JsonPropertyOrder(4)]
-    [JsonConverter(typeof(NonNullJsonConverter<List<ConditionJsonModel>>))]
-    public List<ConditionJsonModel>? Conditions { get; init; }
+    public List<ConditionJsonModel>? Conditions
+    {
+        // An omitted property leaves the backing field unset. A supplied value must be a list.
+        get;
+        init => field = value ?? throw new JsonException("must not be null");
+    }
 
     [JsonPropertyName("annotations")]
     [JsonPropertyOrder(5)]

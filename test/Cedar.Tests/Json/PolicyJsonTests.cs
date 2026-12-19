@@ -588,7 +588,11 @@ public sealed class PolicyJsonTests
 
     [Theory]
     [InlineData("""{ "type": "Type", "id": "id" }""")]
+    [InlineData("""{ "id": "id", "type": "Type" }""")]
+    [InlineData("""{ "type": "Type", "id": "\u0069d" }""")]
+    [InlineData("""{ "type": "Type", "\u0069d": "id" }""")]
     [InlineData("""{ "__entity": { "type": "Type", "id": "id" } }""")]
+    [InlineData("""{ "type": "Other", "id": "other", "__entity": { "type": "Type", "id": "id" } }""")]
     [InlineData("""{ "type": "Type", "id": "id", "floob": "blah" }""")]
     [InlineData("""{ "__entity": { "type": "Type", "id": "id", "floob": "blah" } }""")]
     public void UnmarshalJson_PrincipalScopeEq_AcceptsImplicitAndExplicitEntityUidForms(string entityJson)
@@ -681,6 +685,9 @@ public sealed class PolicyJsonTests
     [InlineData("""{ "type": "Type", "id": 123 }""")]
     [InlineData("""{ "type": "Type" }""")]
     [InlineData("""{ "id": "id" }""")]
+    [InlineData("""{ "type": "Type", "id": "id", "\u0069d": "duplicate" }""")]
+    [InlineData("""{ "type": "Type", "id": "\uD800" }""")]
+    [InlineData("""{ "type": "Type", "id": "id", "extra": { "x": 1, "x": 2 } }""")]
     public void UnmarshalJson_PrincipalScopeEq_InvalidEntityUidThrowsJsonException(string entityJson)
     {
         string json = $$"""

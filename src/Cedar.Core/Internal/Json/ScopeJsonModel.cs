@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -180,8 +181,74 @@ internal sealed class EntityUidJsonModelConverter : JsonConverter<EntityUidJsonM
         Type typeToConvert,
         JsonSerializerOptions options)
     {
+        if (TryReadImplicit(ref reader, out EntityUidJsonModel? uid))
+        {
+            return uid;
+        }
+
         using JsonDocument document = JsonDocument.ParseValue(ref reader);
         return EntityUidJsonModel.FromEntity(EntityUidJsonConverter.ReadElement(document.RootElement));
+    }
+
+    // The common two-string form needs no DOM or recursive validation. Leave the
+    // original reader untouched for explicit UIDs, extra members, and malformed input.
+    private static bool TryReadImplicit(ref Utf8JsonReader reader, [NotNullWhen(true)] out EntityUidJsonModel? uid)
+    {
+        uid = null;
+        if (reader.TokenType != JsonTokenType.StartObject)
+        {
+            return false;
+        }
+
+        Utf8JsonReader candidate = reader;
+        string? type = null;
+        string? id = null;
+        while (candidate.Read() && candidate.TokenType == JsonTokenType.PropertyName)
+        {
+            if (candidate.ValueIsEscaped)
+            {
+                return false;
+            }
+
+            bool readType = type is null && candidate.ValueTextEquals("type"u8);
+            if (!readType && (id is not null || !candidate.ValueTextEquals("id"u8)))
+            {
+                return false;
+            }
+
+            if (!candidate.Read() || candidate.TokenType != JsonTokenType.String)
+            {
+                return false;
+            }
+
+            string value;
+            try
+            {
+                value = candidate.GetString()!;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+
+            if (readType)
+            {
+                type = value;
+            }
+            else
+            {
+                id = value;
+            }
+        }
+
+        if (candidate.TokenType != JsonTokenType.EndObject || type is null || id is null)
+        {
+            return false;
+        }
+
+        reader = candidate;
+        uid = new EntityUidJsonModel { Type = type, Id = id };
+        return true;
     }
 
     public override void Write(Utf8JsonWriter writer, EntityUidJsonModel value, JsonSerializerOptions options)
