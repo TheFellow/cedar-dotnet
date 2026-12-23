@@ -110,6 +110,8 @@ public sealed class CedarDecimalTests
     [InlineData(9223372036854L, 2, "922337203685400.0")]
     [InlineData(922337203685L, 3, "922337203685000.0")]
     [InlineData(9L, 14, "900000000000000.0")]
+    [InlineData(-92233720368547L, 1, "-922337203685470.0")]
+    [InlineData(-9L, 14, "-900000000000000.0")]
     public void NewDecimalProducesExpectedStringForExponentMatrix(long significand, int exponent, string expected)
     {
         CedarAssert.CedarText(CedarDecimal.NewDecimal(significand, exponent), "decimal(\"" + expected + "\")");
@@ -290,6 +292,15 @@ public sealed class CedarDecimalTests
         // not saturated to DecimalMax.
         double input = Math.ScaleB(1.0, 63) / 10_000;
         Assert.Throws<ArgumentOutOfRangeException>(() => CedarDecimal.NewDecimalFromFloat(input));
+    }
+
+    [Fact]
+    public void NewDecimalFromFloatAcceptsMinInt64Boundary()
+    {
+        // Scales to exactly long.MinValue (-2^63), the lowest valid value.
+        double input = -Math.ScaleB(1.0, 63) / 10_000;
+        CedarAssert.Equal(CedarDecimal.DecimalMin, CedarDecimal.NewDecimalFromFloat(input));
+        CedarAssert.CedarText(CedarDecimal.NewDecimalFromFloat(input), "decimal(\"-922337203685477.5808\")");
     }
 
     [Fact]
