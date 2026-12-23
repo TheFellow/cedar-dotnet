@@ -292,6 +292,18 @@ public sealed class CedarDecimalTests
         Assert.Throws<ArgumentOutOfRangeException>(() => CedarDecimal.NewDecimalFromFloat(input));
     }
 
+    [Fact]
+    public void NewDecimalFromFloatRejectsNaN()
+    {
+        ArgumentException doubleException = Assert.Throws<ArgumentException>(
+            () => CedarDecimal.NewDecimalFromFloat(double.NaN));
+        ArgumentException floatException = Assert.Throws<ArgumentException>(
+            () => CedarDecimal.NewDecimalFromFloat(float.NaN));
+
+        Assert.Equal("value", doubleException.ParamName);
+        Assert.Equal("value", floatException.ParamName);
+    }
+
     [Theory]
     [InlineData(922337203685477581L, -3)]
     [InlineData(92233720368547759L, -2)]

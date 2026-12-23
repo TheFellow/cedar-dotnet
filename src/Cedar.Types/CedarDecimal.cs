@@ -60,6 +60,11 @@ public sealed record CedarDecimal : CedarValue, IComparable<CedarDecimal>
 
     public static CedarDecimal NewDecimalFromFloat(double value)
     {
+        if (double.IsNaN(value))
+        {
+            throw new ArgumentException("Decimal value is NaN.", nameof(value));
+        }
+
         double scaled = value * Precision;
         // (double)long.MaxValue rounds up to 2^63, so use >= to reject scaled == 2^63.
         if (scaled >= long.MaxValue)
