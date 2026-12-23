@@ -61,7 +61,8 @@ public sealed record CedarDecimal : CedarValue, IComparable<CedarDecimal>
     public static CedarDecimal NewDecimalFromFloat(double value)
     {
         double scaled = value * Precision;
-        if (scaled > long.MaxValue)
+        // (double)long.MaxValue rounds up to 2^63, so use >= to reject scaled == 2^63.
+        if (scaled >= long.MaxValue)
         {
             throw new ArgumentOutOfRangeException(nameof(value), "Decimal value would overflow.");
         }

@@ -265,7 +265,6 @@ public sealed class CedarDecimalTests
     [InlineData(1.23456, "1.2345")]
     [InlineData(12345678901.2345, "12345678901.2345")]
     [InlineData(123456789012.3456, "123456789012.3456")]
-    [InlineData(922337203685477.5807, "922337203685477.5807")]
     [InlineData(-922337203685477.5808, "-922337203685477.5808")]
     public void NewDecimalFromFloatProducesExpectedString(double input, string expected)
     {
@@ -277,8 +276,19 @@ public sealed class CedarDecimalTests
     [InlineData(-922337203685477.6876)]
     [InlineData(1000000000000000.0)]
     [InlineData(-1000000000000000.0)]
+    // This literal rounds to 922337203685477.625 and scales to 2^63.
+    [InlineData(922337203685477.5807)]
     public void NewDecimalFromFloatRejectsOutOfRange(double input)
     {
+        Assert.Throws<ArgumentOutOfRangeException>(() => CedarDecimal.NewDecimalFromFloat(input));
+    }
+
+    [Fact]
+    public void NewDecimalFromFloatRejectsTwoToThe63Boundary()
+    {
+        // (double)long.MaxValue == 2^63; an input that scales to exactly 2^63 must be rejected,
+        // not saturated to DecimalMax.
+        double input = Math.ScaleB(1.0, 63) / 10_000;
         Assert.Throws<ArgumentOutOfRangeException>(() => CedarDecimal.NewDecimalFromFloat(input));
     }
 
@@ -289,6 +299,7 @@ public sealed class CedarDecimalTests
     [InlineData(922337203685478L, 0)]
     [InlineData(92233720368548L, 1)]
     [InlineData(922337203685477581L, 2)]
+    [InlineData(1844674408L, 10)]
     [InlineData(10L, 14)]
     [InlineData(1L, 15)]
     public void NewDecimalRejectsOverflowMatrix(long significand, int exponent)
@@ -303,6 +314,7 @@ public sealed class CedarDecimalTests
     [InlineData(-922337203685478L, 0)]
     [InlineData(-92233720368548L, 1)]
     [InlineData(-922337203685477581L, 2)]
+    [InlineData(-1844674408L, 10)]
     [InlineData(-10L, 14)]
     [InlineData(-1L, 15)]
     public void NewDecimalRejectsUnderflowMatrix(long significand, int exponent)
