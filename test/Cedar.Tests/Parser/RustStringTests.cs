@@ -12,6 +12,14 @@ public sealed class RustStringTests
         Assert.Equal("hello", RustStringHelper.Unquote("\"hello\""));
     }
 
+    [Theory]
+    [InlineData("\"a\nb\"", "a\nb")]
+    [InlineData("\"a\r\nb\"", "a\r\nb")]
+    public void UnquotePreservesRawNewlines(string input, string expected)
+    {
+        Assert.Equal(expected, RustStringHelper.Unquote(input));
+    }
+
     [Fact]
     public void UnquoteHandlesCommonEscapes()
     {

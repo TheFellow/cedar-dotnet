@@ -263,11 +263,6 @@ internal ref struct CedarTokenizer
                 return new Token(TokenType.String, text, position);
             }
 
-            if (current is (byte)'\n' or (byte)'\r')
-            {
-                throw new ParseException(position, "String literal not terminated.");
-            }
-
             if (current == (byte)'\\')
             {
                 ConsumeByte();

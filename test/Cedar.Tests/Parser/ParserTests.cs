@@ -122,6 +122,72 @@ public sealed class ParserTests
     }
 
     [Fact]
+    public void ParseMultilineAnnotationRoundTrips()
+    {
+        PolicyAst policy = ParseSingle("@doc(\"line one\nline two\")\npermit ( principal, action, resource );");
+
+        Annotation annotation = Assert.Single(policy.Annotations);
+        Assert.Equal("doc", annotation.Key.Value);
+        Assert.Equal("line one\nline two", annotation.Value.Value);
+
+        string written = CedarWriter.Write(policy);
+        Assert.Contains("\"line one\\nline two\"", written, StringComparison.Ordinal);
+        Assert.DoesNotContain("line one\n", written, StringComparison.Ordinal);
+
+        PolicyAst reparsed = ParseSingle(written);
+        Annotation reparsedAnnotation = Assert.Single(reparsed.Annotations);
+        Assert.Equal(annotation.Key, reparsedAnnotation.Key);
+        Assert.Equal(annotation.Value, reparsedAnnotation.Value);
+        Assert.Equal(written, CedarWriter.Write(reparsed));
+    }
+
+    [Fact]
+    public void ParseMultilineStringConditionRoundTrips()
+    {
+        PolicyAst policy = ParseSingle("permit ( principal, action, resource )\nwhen { context.text == \"line one\nline two\" };");
+
+        NodeEquals equals = Assert.IsType<NodeEquals>(Assert.Single(policy.Conditions));
+        NodeAccess access = Assert.IsType<NodeAccess>(equals.Left);
+        Assert.Equal(new NodeVariable(new CedarString("context")), access.Arg);
+        Assert.Equal(new NodeValue(new CedarString("text")), access.Attribute);
+        NodeValue value = Assert.IsType<NodeValue>(equals.Right);
+        Assert.Equal(new CedarString("line one\nline two"), value.Value);
+
+        string written = CedarWriter.Write(policy);
+        Assert.Contains("\"line one\\nline two\"", written, StringComparison.Ordinal);
+        Assert.DoesNotContain("line one\n", written, StringComparison.Ordinal);
+
+        PolicyAst reparsed = ParseSingle(written);
+        NodeEquals reparsedEquals = Assert.IsType<NodeEquals>(Assert.Single(reparsed.Conditions));
+        Assert.Equal(equals.Left, reparsedEquals.Left);
+        Assert.Equal(value.Value, Assert.IsType<NodeValue>(reparsedEquals.Right).Value);
+        Assert.Equal(written, CedarWriter.Write(reparsed));
+    }
+
+    [Fact]
+    public void ParseMultilineLikePatternRoundTrips()
+    {
+        PolicyAst policy = ParseSingle("permit ( principal, action, resource )\nwhen { context.text like \"line one\n*two\" };");
+
+        NodeLike like = Assert.IsType<NodeLike>(Assert.Single(policy.Conditions));
+        NodeAccess access = Assert.IsType<NodeAccess>(like.Arg);
+        Assert.Equal(new NodeVariable(new CedarString("context")), access.Arg);
+        Assert.Equal(new NodeValue(new CedarString("text")), access.Attribute);
+        Assert.Equal(new CedarPattern("line one\n", Wildcard.Instance, "two"), like.Pattern);
+        Assert.True(like.Pattern.Match(new CedarString("line one\ntwo")));
+
+        string written = CedarWriter.Write(policy);
+        Assert.Contains("\"line one\\n*two\"", written, StringComparison.Ordinal);
+        Assert.DoesNotContain("line one\n", written, StringComparison.Ordinal);
+
+        PolicyAst reparsed = ParseSingle(written);
+        NodeLike reparsedLike = Assert.IsType<NodeLike>(Assert.Single(reparsed.Conditions));
+        Assert.Equal(like.Arg, reparsedLike.Arg);
+        Assert.Equal(like.Pattern, reparsedLike.Pattern);
+        Assert.Equal(written, CedarWriter.Write(reparsed));
+    }
+
+    [Fact]
     public void ParseInlineAnnotationTokens()
     {
         PolicyAst policy = ParseSingle("@ id ( \"abc\" ) permit(principal, action, resource);");

@@ -150,6 +150,60 @@ public sealed class TokenizerTests
     }
 
     [Fact]
+    public void TokenizeAcceptsMultilineString()
+    {
+        Token[] tokens = CedarTokenizer.Tokenize(Encoding.UTF8.GetBytes("a \"one\n two\n\" b\n\"\n\"\nc")).ToArray();
+
+        Token[] expected =
+        [
+            new(TokenType.Ident, "a", new Position(string.Empty, 0, 1, 1)),
+            new(TokenType.String, "\"one\n two\n\"", new Position(string.Empty, 2, 1, 3)),
+            new(TokenType.Ident, "b", new Position(string.Empty, 14, 3, 3)),
+            new(TokenType.String, "\"\n\"", new Position(string.Empty, 16, 4, 1)),
+            new(TokenType.Ident, "c", new Position(string.Empty, 20, 6, 1)),
+            new(TokenType.EOF, string.Empty, new Position(string.Empty, 21, 6, 2))
+        ];
+
+        Assert.Equal(expected, tokens);
+    }
+
+    [Theory]
+    [InlineData("\"a\rb\"", 1, 6)]
+    [InlineData("\"a\r\nb\"", 2, 3)]
+    public void TokenizeAcceptsCarriageReturnInString(string input, int line, int column)
+    {
+        Token[] tokens = CedarTokenizer.Tokenize(Encoding.UTF8.GetBytes(input)).ToArray();
+
+        Token[] expected =
+        [
+            new(TokenType.String, input, new Position(string.Empty, 0, 1, 1)),
+            new(TokenType.EOF, string.Empty, new Position(string.Empty, input.Length, line, column))
+        ];
+
+        Assert.Equal(expected, tokens);
+    }
+
+    [Fact]
+    public void TokenizeRejectsStringUnterminatedAcrossNewline()
+    {
+        ParseException ex = Assert.Throws<ParseException>(() => CedarTokenizer.Tokenize(Encoding.UTF8.GetBytes("okay \"\n        foo bar")));
+
+        Assert.Contains("not terminated", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(1, ex.Position.Line);
+        Assert.Equal(6, ex.Position.Column);
+    }
+
+    [Fact]
+    public void TokenizeRejectsBackslashNewlineEscape()
+    {
+        ParseException ex = Assert.Throws<ParseException>(() => CedarTokenizer.Tokenize(Encoding.UTF8.GetBytes("\"okay\" \"a\\\nb\"")));
+
+        Assert.Contains("Invalid escape sequence", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(1, ex.Position.Line);
+        Assert.Equal(8, ex.Position.Column);
+    }
+
+    [Fact]
     public void TokenizeCreatesCollapsedAnnotationToken()
     {
         Token[] tokens = CedarTokenizer.Tokenize(Encoding.UTF8.GetBytes("@id(\"abc\") permit")).ToArray();
