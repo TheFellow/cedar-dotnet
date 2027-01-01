@@ -119,10 +119,38 @@ public sealed class SchemaTokenizerTests
     [Theory]
     [InlineData("\"unterminated")]
     [InlineData("\"\\\"")]
-    [InlineData("\"string with\nnewline\"")]
+    [InlineData("\"hello\nworld")]
     public void Tokenize_MalformedStrings_Throws(string input)
     {
         Assert.ThrowsAny<SchemaParseException>(() => SchemaTokenizer.Tokenize(input));
+    }
+
+    [Fact]
+    public void Tokenize_MultilineString()
+    {
+        IReadOnlyList<SchemaToken> tokens = SchemaTokenizer.Tokenize("\"hello\nworld\" foo");
+
+        Assert.Equal(new SchemaToken(SchemaTokenType.String, "hello\nworld", new SchemaPosition("", 0, 1, 1)), tokens[0]);
+        Assert.Equal(new SchemaToken(SchemaTokenType.Identifier, "foo", new SchemaPosition("", 14, 2, 8)), tokens[1]);
+        Assert.Equal(SchemaTokenType.EndOfFile, tokens[2].Type);
+    }
+
+    [Fact]
+    public void Tokenize_UnterminatedMultilineString_ReportsStartPosition()
+    {
+        SchemaParseException exception = Assert.Throws<SchemaParseException>(() => SchemaTokenizer.Tokenize("\"hello\nworld"));
+
+        Assert.Equal("<input>:1:1: unterminated string literal", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("\"hello\\\nworld\"")]
+    [InlineData("\"hello\\\r\nworld\"")]
+    public void Tokenize_BackslashRawLineEnding_Throws(string input)
+    {
+        SchemaParseException exception = Assert.Throws<SchemaParseException>(() => SchemaTokenizer.Tokenize(input));
+
+        Assert.Contains("invalid string escape", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

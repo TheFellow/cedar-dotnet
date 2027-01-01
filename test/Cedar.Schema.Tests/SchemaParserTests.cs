@@ -150,6 +150,42 @@ public sealed class SchemaParserTests
     }
 
     [Fact]
+    public void UnmarshalCedar_ParsesMultilineStrings()
+    {
+        const string cedar =
+            "@doc(\"line one\nline two\")\n" +
+            "entity User {\n" +
+            "  \"first\nsecond\": Long,\n" +
+            "};\n" +
+            "entity Color enum [\"red\ngreen\"];\n" +
+            "action \"view\nall\";";
+
+        SchemaDocument document = SchemaDocument.UnmarshalCedar(cedar);
+        EntityDecl user = document.GlobalNamespace.Entities[new Ident("User")];
+        SchemaAnnotation annotation = Assert.Single(user.Annotations);
+        Assert.Equal("doc", annotation.Key.Value);
+        Assert.Equal("line one\nline two", annotation.Value);
+        RecordType shape = Assert.IsType<RecordType>(user.Shape);
+        Assert.Single(shape.Attributes);
+        Assert.Equal("Long", SchemaAssert.RequireTypeRef(shape.Attributes["first\nsecond"].Type).Name);
+        Assert.Equal(["red\ngreen"], document.GlobalNamespace.Enums[new Ident("Color")].Values);
+        Assert.Equal("view\nall", Assert.Single(document.GlobalNamespace.Actions).Key);
+
+        string marshaled = document.MarshalCedar();
+        Assert.Contains("\"line one\\nline two\"", marshaled, StringComparison.Ordinal);
+
+        SchemaDocument reparsed = SchemaDocument.UnmarshalCedar(marshaled);
+        EntityDecl reparsedUser = reparsed.GlobalNamespace.Entities[new Ident("User")];
+        Assert.Equal(annotation, Assert.Single(reparsedUser.Annotations));
+        RecordType reparsedShape = Assert.IsType<RecordType>(reparsedUser.Shape);
+        Assert.Single(reparsedShape.Attributes);
+        Assert.Equal("Long", SchemaAssert.RequireTypeRef(reparsedShape.Attributes["first\nsecond"].Type).Name);
+        Assert.Equal(["red\ngreen"], reparsed.GlobalNamespace.Enums[new Ident("Color")].Values);
+        Assert.Equal("view\nall", Assert.Single(reparsed.GlobalNamespace.Actions).Key);
+        Assert.Equal(marshaled, reparsed.MarshalCedar());
+    }
+
+    [Fact]
     public void UnmarshalCedar_ParsesActionWithParentsAndAppliesTo()
     {
         const string cedar =

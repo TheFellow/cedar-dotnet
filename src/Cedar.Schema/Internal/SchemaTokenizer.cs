@@ -224,11 +224,6 @@ internal static class SchemaTokenizer
                     }
                 }
 
-                if (current == '\n')
-                {
-                    throw new SchemaParseException(position, "unterminated string literal");
-                }
-
                 if (current == '\\')
                 {
                     Advance();
