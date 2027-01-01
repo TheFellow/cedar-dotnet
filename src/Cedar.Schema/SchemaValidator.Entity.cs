@@ -28,9 +28,9 @@ public sealed partial class SchemaValidator
 
         if (_schema.Enums.TryGetValue(entity.Uid.Type, out ResolvedEnum? enumType))
         {
-            if (!enumType.Values.Contains(entity.Uid))
+            if (enumType.Validate(entity.Uid) is { } error)
             {
-                return ValidationResult.Failure(InvalidEnumEntityIssue.For(entity.Uid).Message);
+                return ValidationResult.Failure(error.Message);
             }
 
             return ValidateRegularEntity(entity, new ResolvedEntity { Name = entity.Uid.Type });

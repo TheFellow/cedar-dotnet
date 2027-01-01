@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Cedar.Types;
 
 namespace Cedar.Schema;
@@ -34,6 +35,36 @@ public sealed record ResolvedEnum
 
     public IReadOnlyList<EntityUid> Values { get; init; }
         = Array.Empty<EntityUid>();
+
+    /// <summary>
+    /// Returns an <see cref="InvalidEnumEntityError"/> if <paramref name="uid"/> isn't
+    /// one of the enum's declared values; otherwise <see langword="null"/>.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="uid"/> is null.</exception>
+    public InvalidEnumEntityError? Validate(EntityUid uid)
+    {
+        ArgumentNullException.ThrowIfNull(uid);
+        return Values.Contains(uid) ? null : new InvalidEnumEntityError(uid);
+    }
+}
+
+/// <summary>
+/// Reports an entity UID whose type is an enumerated entity type but whose ID is
+/// not one of the declared values.
+/// </summary>
+/// <param name="Uid">The entity UID that failed validation.</param>
+public sealed record InvalidEnumEntityError(EntityUid Uid)
+{
+    /// <summary>
+    /// Gets the validation error message, with the entity UID and ID escaped as Cedar literals.
+    /// </summary>
+    public string Message =>
+        $"entity `{Uid}` is of an enumerated entity type, but `{Uid.Id.MarshalCedar()}` is not declared as a valid eid";
+
+    /// <summary>
+    /// Returns the validation error message.
+    /// </summary>
+    public override string ToString() => Message;
 }
 
 public sealed record ResolvedAppliesTo

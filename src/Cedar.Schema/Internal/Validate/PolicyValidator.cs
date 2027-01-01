@@ -15,8 +15,7 @@ internal sealed record UnsafeTagAccessIssue(string Message, bool UsesPrincipal, 
 
 internal sealed record InvalidEnumEntityIssue(string Message) : ValidationIssue(Message)
 {
-    internal static InvalidEnumEntityIssue For(EntityUid uid) =>
-        new($"entity `{uid}` is of an enumerated entity type, but `{uid.Id.MarshalCedar()}` is not declared as a valid eid");
+    internal static InvalidEnumEntityIssue From(InvalidEnumEntityError error) => new(error.Message);
 }
 
 internal static class PolicyValidator
@@ -115,9 +114,10 @@ internal static class PolicyValidator
 
     private static void CheckEnumEntity(EntityUid uid, SchemaValidator validator, List<ValidationIssue> issues)
     {
-        if (validator.Schema.Enums.TryGetValue(uid.Type, out ResolvedEnum? enumType) && !enumType.Values.Contains(uid))
+        if (validator.Schema.Enums.TryGetValue(uid.Type, out ResolvedEnum? enumType)
+            && enumType.Validate(uid) is { } error)
         {
-            issues.Add(InvalidEnumEntityIssue.For(uid));
+            issues.Add(InvalidEnumEntityIssue.From(error));
         }
     }
 

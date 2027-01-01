@@ -250,6 +250,28 @@ public sealed class SchemaResolverTests
     }
 
     [Fact]
+    public void ResolvedEnum_Validate()
+    {
+        EntityType status = new("Status");
+        ResolvedEnum enumType = new()
+        {
+            Name = status,
+            Values = [new EntityUid(status, new CedarString("active"))],
+        };
+
+        Assert.Null(enumType.Validate(new EntityUid(status, new CedarString("active"))));
+
+        EntityUid uid = new(status, new CedarString("o'k"));
+        InvalidEnumEntityError? error = enumType.Validate(uid);
+        Assert.NotNull(error);
+        Assert.Equal(uid, error.Uid);
+        Assert.Equal(
+            "entity `Status::\"o\\'k\"` is of an enumerated entity type, but `\"o\\'k\"` is not declared as a valid eid",
+            error.Message);
+        Assert.Equal(error.Message, error.ToString());
+    }
+
+    [Fact]
     public void Resolve_InlinesCommonTypesAndResolvesActionContextPath()
     {
         const string cedar =
