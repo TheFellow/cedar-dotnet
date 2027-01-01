@@ -25,6 +25,7 @@ digraph cedar_dotnet_semport {
   AnalyzePlan [
     shape="tab",
     label="2) Analyze & plan port",
+    max_turns=80,
     cwd=".",
     fidelity="full",
     fresh_session="true",
