@@ -44,6 +44,7 @@ digraph cedar_dotnet_semport {
 
   FinalizePlan [
     shape="tab",
+    max_turns=60,
     label="3) Finalize port plan",
     cwd=".",
     fidelity="full",
@@ -117,6 +118,7 @@ digraph cedar_dotnet_semport {
 
   OpusReview [
     shape="tab",
+    max_turns=40,
     label="6) Opus code review",
     cwd=".",
     fidelity="full",
