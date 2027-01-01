@@ -43,6 +43,12 @@ internal static class RustStringHelper
                 break;
             }
 
+            // As in Rust, a raw carriage return must be escaped, even as part of a CRLF line ending.
+            if (current == '\r')
+            {
+                throw new FormatException("Bare carriage return.");
+            }
+
             if (current != '\\')
             {
                 builder.Append(current);

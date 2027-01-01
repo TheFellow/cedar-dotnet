@@ -153,6 +153,16 @@ public sealed class SchemaTokenizerTests
         Assert.Contains("invalid string escape", exception.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("\"a\rb\"")]
+    [InlineData("\"a\r\nb\"")]
+    public void Tokenize_RawCarriageReturnInString_Throws(string input)
+    {
+        SchemaParseException exception = Assert.Throws<SchemaParseException>(() => SchemaTokenizer.Tokenize(input));
+
+        Assert.Equal("<input>:1:1: invalid string escape: bare carriage return", exception.Message);
+    }
+
     [Fact]
     public void Tokenize_UnexpectedCharacterThrows()
     {

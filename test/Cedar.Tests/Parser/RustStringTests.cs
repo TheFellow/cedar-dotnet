@@ -14,10 +14,45 @@ public sealed class RustStringTests
 
     [Theory]
     [InlineData("\"a\nb\"", "a\nb")]
-    [InlineData("\"a\r\nb\"", "a\r\nb")]
     public void UnquotePreservesRawNewlines(string input, string expected)
     {
         Assert.Equal(expected, RustStringHelper.Unquote(input));
+    }
+
+    [Theory]
+    [InlineData("\"a\rb\"")]
+    [InlineData("\"a\r\nb\"")]
+    public void UnquoteRejectsRawCarriageReturn(string input)
+    {
+        FormatException ex = Assert.Throws<FormatException>(() => RustStringHelper.Unquote(input));
+
+        Assert.Contains("Bare carriage return", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("\"a\\\rb\"")]
+    [InlineData("\"a\\\nb\"")]
+    public void UnquoteRejectsBackslashBeforeRawLineEnding(string input)
+    {
+        FormatException ex = Assert.Throws<FormatException>(() => RustStringHelper.Unquote(input));
+
+        Assert.Equal("Invalid escape sequence.", ex.Message);
+    }
+
+    [Fact]
+    public void UnescapePatternPreservesRawNewlines()
+    {
+        Assert.Equal("a\nb", UnescapePattern("a\nb"));
+    }
+
+    [Theory]
+    [InlineData("a\rb")]
+    [InlineData("a\r\nb")]
+    public void UnescapePatternRejectsRawCarriageReturn(string input)
+    {
+        FormatException ex = Assert.Throws<FormatException>(() => UnescapePattern(input));
+
+        Assert.Contains("Bare carriage return", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -195,5 +230,11 @@ public sealed class RustStringTests
     public void UnquoteRejectsHexEscapeSequence()
     {
         Assert.Throws<FormatException>(() => RustStringHelper.Unquote("\"\\x00\""));
+    }
+
+    private static string UnescapePattern(string value)
+    {
+        int index = 0;
+        return RustStringHelper.UnescapeUntilWildcard(value.AsSpan(), ref index);
     }
 }

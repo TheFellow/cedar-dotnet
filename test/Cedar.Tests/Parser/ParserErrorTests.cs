@@ -8,6 +8,29 @@ namespace Cedar.Tests.Parser;
 
 public sealed class ParserErrorTests
 {
+    [Theory]
+    [InlineData("@doc(\"a%sb\") permit ( principal, action, resource );")]
+    [InlineData("permit ( principal == User::\"a%sb\", action, resource );")]
+    [InlineData("permit ( principal, action, resource ) when { context.x == \"a%sb\" };")]
+    [InlineData("permit ( principal, action, resource ) when { context.x like \"a%sb\" };")]
+    [InlineData("permit ( principal, action, resource ) when { context has \"a%sb\" };")]
+    [InlineData("permit ( principal, action, resource ) when { context[\"a%sb\"] };")]
+    [InlineData("permit ( principal, action, resource ) when { {\"a%sb\": 1} == context };")]
+    [InlineData("permit ( principal, action, resource ) when { ip(\"a%sb\").isIpv4() };")]
+    public void ParsePoliciesRejectsRawCarriageReturns(string template)
+    {
+        foreach (string raw in new[] { "\r", "\r\n" })
+        {
+            AggregateException ex = Assert.Throws<AggregateException>(() =>
+                CedarParser.ParsePolicies(template.Replace("%s", raw, StringComparison.Ordinal)));
+
+            ParseException parse = Assert.IsType<ParseException>(Assert.Single(ex.InnerExceptions));
+            Assert.Contains("Bare carriage return", parse.Message, StringComparison.Ordinal);
+        }
+
+        Assert.Single(CedarParser.ParsePolicies(template.Replace("%s", @"\r\n", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void InvalidEffectProducesParseException()
     {

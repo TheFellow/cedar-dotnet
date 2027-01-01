@@ -24,6 +24,12 @@ internal static class SchemaStringHelper
         for (int index = 0; index < value.Length;)
         {
             char current = value[index++];
+            // As in Rust, a raw carriage return must be escaped, even as part of a CRLF line ending.
+            if (current == '\r')
+            {
+                throw new FormatException("bare carriage return");
+            }
+
             if (current != '\\')
             {
                 builder.Append(current);

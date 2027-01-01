@@ -341,6 +341,25 @@ public sealed class SchemaParserTests
         Assert.Contains("invalid string escape", exception.InnerExceptions[0].Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("\"a\rb\"")]
+    [InlineData("\"a\r\nb\"")]
+    public void UnmarshalCedar_RejectsRawCarriageReturnsInStringNames(string literal)
+    {
+        AggregateException exception = Assert.Throws<AggregateException>(() => ParseEntityWithStringAttributeName(literal));
+
+        Assert.Contains("invalid string escape: bare carriage return", exception.InnerExceptions[0].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnmarshalCedar_RejectsRawCarriageReturnInAnnotation()
+    {
+        AggregateException exception = Assert.Throws<AggregateException>(() =>
+            SchemaDocument.UnmarshalCedar("@doc(\"a\r\nb\")\nentity User;"));
+
+        Assert.Contains("invalid string escape: bare carriage return", exception.InnerExceptions[0].Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void UnmarshalCedar_AccumulatesErrorsAcrossDeclarations()
     {
