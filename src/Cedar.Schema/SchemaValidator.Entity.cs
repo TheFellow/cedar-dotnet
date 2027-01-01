@@ -8,6 +8,10 @@ namespace Cedar.Schema;
 
 public sealed partial class SchemaValidator
 {
+    /// <summary>
+    /// Validates a single entity against the schema. Enumerated entities must have a
+    /// declared ID and cannot have attributes, parents or tags.
+    /// </summary>
     public ValidationResult ValidateEntity(Entity entity)
     {
         ArgumentNullException.ThrowIfNull(entity);
@@ -22,9 +26,14 @@ public sealed partial class SchemaValidator
             return ValidateRegularEntity(entity, schemaEntity);
         }
 
-        if (_schema.Enums.ContainsKey(entity.Uid.Type))
+        if (_schema.Enums.TryGetValue(entity.Uid.Type, out ResolvedEnum? enumType))
         {
-            return ValidationResult.Success;
+            if (!enumType.Values.Contains(entity.Uid))
+            {
+                return ValidationResult.Failure(InvalidEnumEntityIssue.For(entity.Uid).Message);
+            }
+
+            return ValidateRegularEntity(entity, new ResolvedEntity { Name = entity.Uid.Type });
         }
 
         return ValidationResult.Failure($"entity type \"{entity.Uid.Type}\" not found in schema");

@@ -246,6 +246,95 @@ public sealed class SchemaValidatorEntityTests
     }
 
     [Fact]
+    public void ValidateEntity_RejectsAttributesOnEnumEntity()
+    {
+        SchemaValidator validator = CreateValidator(SchemaTestData.LoadFixture("entity_enum_invalid.cedarschema"));
+        Entity entity = CreateEntity("Plan", "attribute", attributes: Record(("level", new CedarLong(1))));
+
+        ValidationResult result = validator.ValidateEntity(entity);
+
+        Assert.False(result.IsValid);
+        Assert.Equal("[deser] unexpected attribute \"level\"", Assert.Single(result.Errors));
+
+        ValidationResult summary = validator.ValidateEntities(new EntityMap([entity]));
+
+        Assert.False(summary.IsValid);
+        Assert.Equal("error during entity deserialization", Assert.Single(summary.Errors));
+    }
+
+    [Fact]
+    public void ValidateEntity_RejectsParentsOnEnumEntity()
+    {
+        SchemaValidator validator = CreateValidator(SchemaTestData.LoadFixture("entity_enum_invalid.cedarschema"));
+        Entity entity = CreateEntity("Plan", "parent", parents: [Uid("Document", "doc1")]);
+
+        ValidationResult result = validator.ValidateEntity(entity);
+
+        Assert.False(result.IsValid);
+        Assert.Equal("invalid parent type \"Document\" for entity type \"Plan\"", Assert.Single(result.Errors));
+
+        ValidationResult summary = validator.ValidateEntities(new EntityMap([entity]));
+
+        Assert.False(summary.IsValid);
+        Assert.Equal("entity does not conform to the schema", Assert.Single(summary.Errors));
+    }
+
+    [Fact]
+    public void ValidateEntity_RejectsTagsOnEnumEntity()
+    {
+        SchemaValidator validator = CreateValidator(SchemaTestData.LoadFixture("entity_enum_invalid.cedarschema"));
+        Entity entity = CreateEntity("Plan", "tag", tags: Record(("level", new CedarLong(1))));
+
+        ValidationResult result = validator.ValidateEntity(entity);
+
+        Assert.False(result.IsValid);
+        Assert.Equal("[deser] entity type \"Plan\" does not allow tags", Assert.Single(result.Errors));
+
+        ValidationResult summary = validator.ValidateEntities(new EntityMap([entity]));
+
+        Assert.False(summary.IsValid);
+        Assert.Equal("error during entity deserialization", Assert.Single(summary.Errors));
+    }
+
+    [Fact]
+    public void ValidateEntity_RejectsUndeclaredEnumId()
+    {
+        SchemaValidator validator = CreateValidator(SchemaTestData.LoadFixture("entity_enum_invalid.cedarschema"));
+        Entity entity = CreateEntity("Status", "bogus");
+
+        ValidationResult result = validator.ValidateEntity(entity);
+
+        Assert.False(result.IsValid);
+        Assert.Equal(
+            "entity `Status::\"bogus\"` is of an enumerated entity type, but `\"bogus\"` is not declared as a valid eid",
+            Assert.Single(result.Errors));
+
+        ValidationResult summary = validator.ValidateEntities(new EntityMap([entity]));
+
+        Assert.False(summary.IsValid);
+        Assert.Equal("entity does not conform to the schema", Assert.Single(summary.Errors));
+    }
+
+    [Fact]
+    public void ValidateEntity_UndeclaredEnumIdReportedBeforeAttributes()
+    {
+        SchemaValidator validator = CreateValidator(SchemaTestData.LoadFixture("entity_enum_invalid.cedarschema"));
+        Entity entity = CreateEntity("Status", "bogus", attributes: Record(("level", new CedarLong(1))));
+
+        ValidationResult result = validator.ValidateEntity(entity);
+
+        Assert.False(result.IsValid);
+        Assert.Equal(
+            "entity `Status::\"bogus\"` is of an enumerated entity type, but `\"bogus\"` is not declared as a valid eid",
+            Assert.Single(result.Errors));
+
+        ValidationResult summary = validator.ValidateEntities(new EntityMap([entity]));
+
+        Assert.False(summary.IsValid);
+        Assert.Equal("entity does not conform to the schema", Assert.Single(summary.Errors));
+    }
+
+    [Fact]
     public void ValidateEntity_RejectsUnknownEntityType()
     {
         SchemaValidator validator = CreateValidator("entity User;");
