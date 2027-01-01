@@ -7,6 +7,11 @@ namespace Cedar.Schema;
 
 public sealed partial class SchemaValidator
 {
+    /// <summary>
+    /// Validates a request against its action's applicability and context schema,
+    /// including declared IDs for enum principals, resources and context values.
+    /// Actions without applicability constraints accept any request.
+    /// </summary>
     public ValidationResult ValidateRequest(Request request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -44,7 +49,12 @@ public sealed partial class SchemaValidator
         }
 
         CedarRecord context = request.Context ?? new CedarRecord();
-        (bool _, string? error) = Internal.Validate.ValueChecker.CheckRecord(context, action.AppliesTo.Context);
+        (bool _, string? error, InvalidEnumEntityError? enumError) = Internal.Validate.ValueChecker.CheckRecord(context, action.AppliesTo.Context, _schema.Enums);
+        if (enumError is not null)
+        {
+            return ValidationResult.Failure(enumError.Message);
+        }
+
         if (error is not null)
         {
             return ValidationResult.Failure($"context `{FormatContextRecord(context)}` is not valid for `{request.Action}`");
@@ -55,9 +65,17 @@ public sealed partial class SchemaValidator
 
     private ValidationResult ValidateRequestEntityType(EntityUid uid, string role)
     {
-        return IsKnownEntityType(uid.Type)
-            ? ValidationResult.Success
-            : ValidationResult.Failure($"{role} type `{uid.Type}` is not declared in the schema");
+        if (_schema.Enums.TryGetValue(uid.Type, out ResolvedEnum? enumType))
+        {
+            return enumType.Validate(uid) is { } error ? ValidationResult.Failure(error.Message) : ValidationResult.Success;
+        }
+
+        if (_schema.Entities.ContainsKey(uid.Type))
+        {
+            return ValidationResult.Success;
+        }
+
+        return ValidationResult.Failure($"{role} type `{uid.Type}` is not declared in the schema");
     }
 
     private static string FormatContextRecord(CedarRecord record)

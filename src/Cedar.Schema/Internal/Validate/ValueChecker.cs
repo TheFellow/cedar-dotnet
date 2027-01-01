@@ -8,24 +8,26 @@ internal static class ValueChecker
 {
     internal const string DeserializationPrefix = "[deser] ";
 
-    internal static (bool IsDeserError, string? Error) CheckValue(ICedarData value, ResolvedType expected)
+    internal static (bool IsDeserError, string? Error, InvalidEnumEntityError? EnumError) CheckValue(
+        ICedarData value, ResolvedType expected, IReadOnlyDictionary<EntityType, ResolvedEnum> enums)
     {
         return expected switch
         {
-            ResolvedStringType => value is CedarString ? (false, null) : (false, $"expected String, got {value.GetType().Name}"),
-            ResolvedLongType => value is CedarLong ? (false, null) : (false, $"expected Long, got {value.GetType().Name}"),
-            ResolvedBoolType => value is CedarBool ? (false, null) : (false, $"expected Boolean, got {value.GetType().Name}"),
-            ResolvedEntityType entityType => CheckEntityValue(value, entityType),
-            ResolvedSetType setType => CheckSet(value, setType),
+            ResolvedStringType => value is CedarString ? (false, null, null) : (false, $"expected String, got {value.GetType().Name}", null),
+            ResolvedLongType => value is CedarLong ? (false, null, null) : (false, $"expected Long, got {value.GetType().Name}", null),
+            ResolvedBoolType => value is CedarBool ? (false, null, null) : (false, $"expected Boolean, got {value.GetType().Name}", null),
+            ResolvedEntityType entityType => CheckEntityValue(value, entityType, enums),
+            ResolvedSetType setType => CheckSet(value, setType, enums),
             ResolvedRecordType recordType => value is CedarRecord record
-                ? CheckRecord(record, recordType)
-                : (true, $"expected Record, got {value.GetType().Name}"),
-            ResolvedExtensionType extensionType => CheckExtensionValue(value, extensionType),
-            _ => (false, $"unsupported resolved type {expected.GetType().Name}")
+                ? CheckRecord(record, recordType, enums)
+                : (true, $"expected Record, got {value.GetType().Name}", null),
+            ResolvedExtensionType extensionType => WithoutEnum(CheckExtensionValue(value, extensionType)),
+            _ => (false, $"unsupported resolved type {expected.GetType().Name}", null)
         };
     }
 
-    internal static (bool IsDeserError, string? Error) CheckRecord(CedarRecord record, ResolvedRecordType expected)
+    internal static (bool IsDeserError, string? Error, InvalidEnumEntityError? EnumError) CheckRecord(
+        CedarRecord record, ResolvedRecordType expected, IReadOnlyDictionary<EntityType, ResolvedEnum> enums)
     {
         foreach ((string name, ResolvedAttribute attribute) in expected.Attributes)
         {
@@ -33,16 +35,16 @@ internal static class ValueChecker
             {
                 if (!attribute.Optional)
                 {
-                    return (false, $"missing required attribute \"{name}\"");
+                    return (false, $"missing required attribute \"{name}\"", null);
                 }
 
                 continue;
             }
 
-            (bool isDeserError, string? error) = CheckValue(value, attribute.Type);
+            (bool isDeserError, string? error, InvalidEnumEntityError? enumError) = CheckValue(value, attribute.Type, enums);
             if (error is not null)
             {
-                return (isDeserError, $"attribute \"{name}\": {error}");
+                return (isDeserError, $"attribute \"{name}\": {error}", enumError);
             }
         }
 
@@ -50,11 +52,11 @@ internal static class ValueChecker
         {
             if (!expected.Attributes.ContainsKey(entry.Key.Value))
             {
-                return (true, $"unexpected attribute \"{entry.Key.Value}\"");
+                return (true, $"unexpected attribute \"{entry.Key.Value}\"", null);
             }
         }
 
-        return (false, null);
+        return (false, null, null);
     }
 
     internal static (bool IsDeserError, string? Error) CheckExtensionValue(ICedarData value, ResolvedExtensionType expected)
@@ -74,35 +76,51 @@ internal static class ValueChecker
         return isDeserError ? DeserializationPrefix + error : error;
     }
 
-    private static (bool IsDeserError, string? Error) CheckEntityValue(ICedarData value, ResolvedEntityType expected)
+    private static (bool IsDeserError, string? Error, InvalidEnumEntityError? EnumError) WithoutEnum(
+        (bool IsDeserError, string? Error) result)
+    {
+        return (result.IsDeserError, result.Error, null);
+    }
+
+    private static (bool IsDeserError, string? Error, InvalidEnumEntityError? EnumError) CheckEntityValue(
+        ICedarData value, ResolvedEntityType expected, IReadOnlyDictionary<EntityType, ResolvedEnum> enums)
     {
         if (value is not EntityUid uid)
         {
-            return (true, $"expected EntityUID, got {value.GetType().Name}");
+            return (true, $"expected EntityUID, got {value.GetType().Name}", null);
         }
 
-        return uid.Type == expected.Name
-            ? (false, null)
-            : (false, $"expected entity type \"{expected.Name}\", got \"{uid.Type}\"");
+        if (uid.Type != expected.Name)
+        {
+            return (false, $"expected entity type \"{expected.Name}\", got \"{uid.Type}\"", null);
+        }
+
+        if (enums.TryGetValue(uid.Type, out ResolvedEnum? enumType) && enumType.Validate(uid) is { } enumError)
+        {
+            return (false, enumError.Message, enumError);
+        }
+
+        return (false, null, null);
     }
 
-    private static (bool IsDeserError, string? Error) CheckSet(ICedarData value, ResolvedSetType expected)
+    private static (bool IsDeserError, string? Error, InvalidEnumEntityError? EnumError) CheckSet(
+        ICedarData value, ResolvedSetType expected, IReadOnlyDictionary<EntityType, ResolvedEnum> enums)
     {
         if (value is not CedarSet set)
         {
-            return (true, $"expected Set, got {value.GetType().Name}");
+            return (true, $"expected Set, got {value.GetType().Name}", null);
         }
 
         foreach (ICedarData element in set)
         {
-            (bool isDeserError, string? error) = CheckValue(element, expected.Element);
+            (bool isDeserError, string? error, InvalidEnumEntityError? enumError) = CheckValue(element, expected.Element, enums);
             if (error is not null)
             {
-                return (isDeserError, $"set element: {error}");
+                return (isDeserError, $"set element: {error}", enumError);
             }
         }
 
-        return (false, null);
+        return (false, null, null);
     }
 
     private static (bool IsDeserError, string? Error) CheckExtensionValue<TExtension>(string expectedName, ICedarData value)

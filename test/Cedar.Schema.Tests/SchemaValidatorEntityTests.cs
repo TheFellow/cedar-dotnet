@@ -410,6 +410,98 @@ public sealed class SchemaValidatorEntityTests
         Assert.Equal("entity does not conform to the schema", result.Errors[0]);
     }
 
+    [Fact]
+    public void ValidateEntity_AcceptsDeclaredEnumParentAndAttribute()
+    {
+        SchemaValidator validator = CreateValidator(SchemaTestData.LoadFixture("entity_enum_invalid.cedarschema"));
+        Entity entity = CreateEntity("User", "alice",
+            parents: [Uid("Status", "inactive")],
+            attributes: Record(("status", Uid("Status", "active"))));
+
+        Assert.True(validator.ValidateEntity(entity).IsValid);
+    }
+
+    [Fact]
+    public void ValidateEntity_RejectsUndeclaredEnumAttributeValue()
+    {
+        SchemaValidator validator = CreateValidator(SchemaTestData.LoadFixture("entity_enum_invalid.cedarschema"));
+        Entity entity = CreateEntity("User", "bob", attributes: Record(("status", Uid("Status", "bogus"))));
+
+        ValidationResult result = validator.ValidateEntity(entity);
+
+        Assert.False(result.IsValid);
+        Assert.Equal("attribute \"status\": " + EnumMsg("bogus"), Assert.Single(result.Errors));
+
+        ValidationResult summary = validator.ValidateEntities(new EntityMap([entity]));
+
+        Assert.False(summary.IsValid);
+        Assert.Equal("entity does not conform to the schema", Assert.Single(summary.Errors));
+    }
+
+    [Fact]
+    public void ValidateEntity_RejectsUndeclaredEnumParent()
+    {
+        SchemaValidator validator = CreateValidator(SchemaTestData.LoadFixture("entity_enum_invalid.cedarschema"));
+        Entity entity = CreateEntity("User", "carol",
+            parents: [Uid("Status", "bogus")],
+            attributes: Record(("status", Uid("Status", "active"))));
+
+        ValidationResult result = validator.ValidateEntity(entity);
+
+        Assert.False(result.IsValid);
+        Assert.Equal(EnumMsg("bogus"), Assert.Single(result.Errors));
+
+        ValidationResult summary = validator.ValidateEntities(new EntityMap([entity]));
+
+        Assert.False(summary.IsValid);
+        Assert.Equal("entity does not conform to the schema", Assert.Single(summary.Errors));
+    }
+
+    [Fact]
+    public void ValidateEntity_AcceptsDeclaredEnumTagValue()
+    {
+        SchemaValidator validator = CreateValidator(SchemaTestData.LoadFixture("entity_enum_invalid.cedarschema"));
+        Entity entity = CreateEntity("Tagged", "t1", tags: Record(("level", Uid("Status", "active"))));
+
+        Assert.True(validator.ValidateEntity(entity).IsValid);
+    }
+
+    [Fact]
+    public void ValidateEntity_RejectsUndeclaredEnumTagValue()
+    {
+        SchemaValidator validator = CreateValidator(SchemaTestData.LoadFixture("entity_enum_invalid.cedarschema"));
+        Entity entity = CreateEntity("Tagged", "t2", tags: Record(("level", Uid("Status", "bogus"))));
+
+        ValidationResult result = validator.ValidateEntity(entity);
+
+        Assert.False(result.IsValid);
+        Assert.Equal(EnumMsg("bogus"), Assert.Single(result.Errors));
+
+        ValidationResult summary = validator.ValidateEntities(new EntityMap([entity]));
+
+        Assert.False(summary.IsValid);
+        Assert.Equal("entity does not conform to the schema", Assert.Single(summary.Errors));
+    }
+
+    [Fact]
+    public void ValidateEntity_RejectsUndeclaredEnumInSetAttribute()
+    {
+        SchemaValidator validator = CreateValidator(
+            """
+            entity Status enum ["active"];
+            entity User { statuses: Set<Status> };
+            """);
+        Entity entity = CreateEntity("User", "u", attributes: Record(("statuses", new CedarSet(Uid("Status", "bogus")))));
+
+        ValidationResult result = validator.ValidateEntity(entity);
+
+        Assert.False(result.IsValid);
+        Assert.Equal("attribute \"statuses\": set element: " + EnumMsg("bogus"), Assert.Single(result.Errors));
+    }
+
+    private static string EnumMsg(string id) =>
+        $"entity `Status::\"{id}\"` is of an enumerated entity type, but `\"{id}\"` is not declared as a valid eid";
+
     private static SchemaValidator CreateValidator(string schemaText)
     {
         return new SchemaValidator(SchemaDocument.UnmarshalCedar(schemaText).Resolve());

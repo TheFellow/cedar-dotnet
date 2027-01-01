@@ -271,6 +271,107 @@ public sealed class SchemaValidatorRequestTests
         Assert.Contains("context `{}` is not valid for `Action::\"view\"`", result.Errors[0]);
     }
 
+    [Fact]
+    public void ValidateRequest_AcceptsDeclaredEnumPrincipal()
+    {
+        SchemaValidator validator = CreateValidator(SchemaTestData.LoadFixture("entity_enum_invalid.cedarschema"));
+        Request request = CreateRequest("Status", "check", "Document", "doc1", principalId: "active");
+
+        Assert.True(validator.ValidateRequest(request).IsValid);
+    }
+
+    [Fact]
+    public void ValidateRequest_RejectsUndeclaredEnumPrincipal()
+    {
+        SchemaValidator validator = CreateValidator(SchemaTestData.LoadFixture("entity_enum_invalid.cedarschema"));
+        Request request = CreateRequest("Status", "check", "Document", "doc1", principalId: "bogus");
+
+        ValidationResult result = validator.ValidateRequest(request);
+
+        Assert.False(result.IsValid);
+        Assert.Equal(EnumMsg("bogus"), Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public void ValidateRequest_RejectsUndeclaredEnumInContext()
+    {
+        SchemaValidator validator = CreateValidator(SchemaTestData.LoadFixture("entity_enum_invalid.cedarschema"));
+        Request request = CreateRequest("User", "view", "Document", "doc1",
+            Record(("required", new EntityUid(new EntityType("Status"), new CedarString("bogus")))));
+
+        ValidationResult result = validator.ValidateRequest(request);
+
+        Assert.False(result.IsValid);
+        Assert.Equal(EnumMsg("bogus"), Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public void ValidateRequest_AcceptsDeclaredEnumResource()
+    {
+        SchemaValidator validator = CreateValidator(SchemaTestData.LoadFixture("entity_enum_invalid.cedarschema"));
+        Request request = CreateRequest("User", "inspect", "Status", "active");
+
+        Assert.True(validator.ValidateRequest(request).IsValid);
+    }
+
+    [Fact]
+    public void ValidateRequest_RejectsUndeclaredEnumResource()
+    {
+        SchemaValidator validator = CreateValidator(SchemaTestData.LoadFixture("entity_enum_invalid.cedarschema"));
+        Request request = CreateRequest("User", "inspect", "Status", "bogus");
+
+        ValidationResult result = validator.ValidateRequest(request);
+
+        Assert.False(result.IsValid);
+        Assert.Equal(EnumMsg("bogus"), Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public void ValidateRequest_AcceptsDeclaredEnumInContext()
+    {
+        SchemaValidator validator = CreateValidator(SchemaTestData.LoadFixture("entity_enum_invalid.cedarschema"));
+        Request request = CreateRequest("User", "view", "Document", "doc1",
+            Record(("required", new EntityUid(new EntityType("Status"), new CedarString("active")))));
+
+        Assert.True(validator.ValidateRequest(request).IsValid);
+    }
+
+    [Theory]
+    [InlineData("active", true)]
+    [InlineData("bogus", false)]
+    public void ValidateRequest_ValidatesEnumInNestedContext(string id, bool isValid)
+    {
+        SchemaValidator validator = CreateValidator(
+            """
+            entity Status enum ["active"];
+            entity User;
+            entity Document;
+            action view appliesTo {
+                principal: User,
+                resource: Document,
+                context: { nested: { statuses: Set<Status> } }
+            };
+            """);
+        EntityUid status = new(new EntityType("Status"), new CedarString(id));
+        Request request = CreateRequest("User", "view", "Document", "doc1",
+            Record(("nested", Record(("statuses", new CedarSet(status))))));
+
+        ValidationResult result = validator.ValidateRequest(request);
+
+        Assert.Equal(isValid, result.IsValid);
+        if (isValid)
+        {
+            Assert.Empty(result.Errors);
+        }
+        else
+        {
+            Assert.Equal(EnumMsg(id), Assert.Single(result.Errors));
+        }
+    }
+
+    private static string EnumMsg(string id) =>
+        $"entity `Status::\"{id}\"` is of an enumerated entity type, but `\"{id}\"` is not declared as a valid eid";
+
     private static SchemaValidator CreateValidator(string schemaText)
     {
         return new SchemaValidator(SchemaDocument.UnmarshalCedar(schemaText).Resolve());

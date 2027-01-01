@@ -11,6 +11,7 @@ public sealed partial class SchemaValidator
     /// <summary>
     /// Validates a single entity against the schema. Enumerated entities must have a
     /// declared ID and cannot have attributes, parents or tags.
+    /// Enum references in parents, attributes and tags must also have declared IDs.
     /// </summary>
     public ValidationResult ValidateEntity(Entity entity)
     {
@@ -124,9 +125,14 @@ public sealed partial class SchemaValidator
             {
                 return ValidationResult.Failure($"invalid parent type \"{parent.Type}\" for entity type \"{entity.Uid.Type}\"");
             }
+
+            if (_schema.Enums.TryGetValue(parent.Type, out ResolvedEnum? parentEnum) && parentEnum.Validate(parent) is { } parentError)
+            {
+                return ValidationResult.Failure(parentError.Message);
+            }
         }
 
-        (bool isDeserError, string? error) = ValueChecker.CheckRecord(entity.Attributes, schemaEntity.Shape);
+        (bool isDeserError, string? error, _) = ValueChecker.CheckRecord(entity.Attributes, schemaEntity.Shape, _schema.Enums);
         if (error is not null)
         {
             return ValidationResult.Failure(ValueChecker.PrefixError(isDeserError, error));
@@ -144,7 +150,7 @@ public sealed partial class SchemaValidator
 
         foreach (KeyValuePair<Cedar.Types.CedarString, ICedarData> tag in entity.Tags)
         {
-            (isDeserError, error) = ValueChecker.CheckValue(tag.Value, schemaEntity.Tags);
+            (isDeserError, error, _) = ValueChecker.CheckValue(tag.Value, schemaEntity.Tags, _schema.Enums);
             if (error is not null)
             {
                 return ValidationResult.Failure(ValueChecker.PrefixError(isDeserError, error));
