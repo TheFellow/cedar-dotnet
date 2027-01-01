@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Cedar.Core;
+using Cedar.Schema.Internal.Validate;
 using Cedar.Types;
 
 namespace Cedar.Schema;
@@ -10,6 +11,7 @@ public sealed partial class SchemaValidator
     /// <summary>
     /// Validates a request against its action's applicability and context schema,
     /// including declared IDs for enum principals, resources and context values.
+    /// Context values must also reference declared actions.
     /// Actions without applicability constraints accept any request.
     /// </summary>
     public ValidationResult ValidateRequest(Request request)
@@ -49,10 +51,17 @@ public sealed partial class SchemaValidator
         }
 
         CedarRecord context = request.Context ?? new CedarRecord();
-        (bool _, string? error, InvalidEnumEntityError? enumError) = Internal.Validate.ValueChecker.CheckRecord(context, action.AppliesTo.Context, _schema.Enums);
+        (bool _, string? error, InvalidEnumEntityError? enumError, UndeclaredActionError? actionError) =
+            ValueChecker.CheckRecord(context, action.AppliesTo.Context, _schema.Enums, _schema.Actions);
         if (enumError is not null)
         {
             return ValidationResult.Failure(enumError.Message);
+        }
+
+        // Rust reports these as if they were the request's own action.
+        if (actionError is not null)
+        {
+            return ValidationResult.Failure($"request's action `{actionError.Uid}` is not declared in the schema");
         }
 
         if (error is not null)

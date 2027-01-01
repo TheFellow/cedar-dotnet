@@ -12,12 +12,13 @@ public sealed partial class SchemaValidator
     /// Validates a single entity against the schema. Enumerated entities must have a
     /// declared ID and cannot have attributes, parents or tags.
     /// Enum references in parents, attributes and tags must also have declared IDs.
+    /// Action references in attributes and tags must name actions declared in the schema.
     /// </summary>
     public ValidationResult ValidateEntity(Entity entity)
     {
         ArgumentNullException.ThrowIfNull(entity);
 
-        if (IsActionEntityType(entity.Uid.Type))
+        if (CedarTypeOps.IsActionEntity(entity.Uid.Type))
         {
             return ValidateActionEntity(entity);
         }
@@ -132,7 +133,7 @@ public sealed partial class SchemaValidator
             }
         }
 
-        (bool isDeserError, string? error, _) = ValueChecker.CheckRecord(entity.Attributes, schemaEntity.Shape, _schema.Enums);
+        (bool isDeserError, string? error, _, _) = ValueChecker.CheckRecord(entity.Attributes, schemaEntity.Shape, _schema.Enums, _schema.Actions);
         if (error is not null)
         {
             return ValidationResult.Failure(ValueChecker.PrefixError(isDeserError, error));
@@ -150,7 +151,7 @@ public sealed partial class SchemaValidator
 
         foreach (KeyValuePair<Cedar.Types.CedarString, ICedarData> tag in entity.Tags)
         {
-            (isDeserError, error, _) = ValueChecker.CheckValue(tag.Value, schemaEntity.Tags, _schema.Enums);
+            (isDeserError, error, _, _) = ValueChecker.CheckValue(tag.Value, schemaEntity.Tags, _schema.Enums, _schema.Actions);
             if (error is not null)
             {
                 return ValidationResult.Failure(ValueChecker.PrefixError(isDeserError, error));
@@ -158,11 +159,5 @@ public sealed partial class SchemaValidator
         }
 
         return ValidationResult.Success;
-    }
-
-    private static bool IsActionEntityType(EntityType type)
-    {
-        string value = type.Value;
-        return value == "Action" || value.EndsWith("::Action", StringComparison.Ordinal);
     }
 }

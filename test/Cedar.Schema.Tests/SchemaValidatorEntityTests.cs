@@ -499,6 +499,67 @@ public sealed class SchemaValidatorEntityTests
         Assert.Equal("attribute \"statuses\": set element: " + EnumMsg("bogus"), Assert.Single(result.Errors));
     }
 
+    [Theory]
+    [InlineData(ValidationMode.Strict)]
+    [InlineData(ValidationMode.Permissive)]
+    public void ValidateEntities_AcceptsDeclaredActionValues(ValidationMode mode)
+    {
+        SchemaValidator validator = new(
+            SchemaDocument.UnmarshalCedar(SchemaTestData.LoadFixture("action_value_undeclared.cedarschema")).Resolve(), mode);
+        Entity[] entities =
+        [
+            CreateEntity("Staff", "valid",
+                attributes: Record(("primary", Uid("Action", "read")), ("grants", new CedarSet(Uid("Action", "read")))),
+                tags: Record(("allowed", Uid("Action", "read")))),
+            CreateEntity("Doc", "d1"),
+            CreateEntity("NS::Member", "valid", attributes: Record(("op", Uid("NS::Action", "view"))))
+        ];
+
+        foreach (Entity entity in entities)
+        {
+            Assert.True(validator.ValidateEntity(entity).IsValid);
+            Assert.True(validator.ValidateEntities(new EntityMap([entity])).IsValid);
+        }
+
+        Assert.True(validator.ValidateEntities(new EntityMap(entities)).IsValid);
+    }
+
+    [Theory]
+    [InlineData(ValidationMode.Strict, "attribute", "attribute \"primary\": ")]
+    [InlineData(ValidationMode.Permissive, "attribute", "attribute \"primary\": ")]
+    [InlineData(ValidationMode.Strict, "set", "attribute \"grants\": set element: ")]
+    [InlineData(ValidationMode.Permissive, "set", "attribute \"grants\": set element: ")]
+    [InlineData(ValidationMode.Strict, "tag", "")]
+    [InlineData(ValidationMode.Permissive, "tag", "")]
+    [InlineData(ValidationMode.Strict, "namespace", "attribute \"op\": ")]
+    [InlineData(ValidationMode.Permissive, "namespace", "attribute \"op\": ")]
+    public void ValidateEntity_RejectsUndeclaredActionValues(ValidationMode mode, string scenario, string prefix)
+    {
+        SchemaValidator validator = new(
+            SchemaDocument.UnmarshalCedar(SchemaTestData.LoadFixture("action_value_undeclared.cedarschema")).Resolve(), mode);
+        EntityUid read = Uid("Action", "read");
+        EntityUid undeclared = scenario == "namespace" ? Uid("NS::Action", "drop") : Uid("Action", "delete");
+        Entity entity = scenario == "namespace"
+            ? CreateEntity("NS::Member", "attribute", attributes: Record(("op", undeclared)))
+            : CreateEntity("Staff", scenario,
+                attributes: Record(
+                    ("primary", scenario == "attribute" ? undeclared : read),
+                    ("grants", new CedarSet(scenario == "set" ? undeclared : read))),
+                tags: Record(("allowed", scenario == "tag" ? undeclared : read)));
+
+        ValidationResult result = validator.ValidateEntity(entity);
+
+        Assert.False(result.IsValid);
+        Assert.Equal(
+            prefix + $"found action entity `{undeclared}`, but it was not declared as an action in the schema",
+            Assert.Single(result.Errors));
+
+        ValidationResult summary = validator.ValidateEntities(new EntityMap([entity]));
+
+        Assert.False(summary.IsValid);
+        Assert.Equal("entity does not conform to the schema", Assert.Single(summary.Errors));
+    }
+
     private static string EnumMsg(string id) =>
         $"entity `Status::\"{id}\"` is of an enumerated entity type, but `\"{id}\"` is not declared as a valid eid";
 

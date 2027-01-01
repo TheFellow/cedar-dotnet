@@ -369,6 +369,107 @@ public sealed class SchemaValidatorRequestTests
         }
     }
 
+    [Theory]
+    [InlineData(ValidationMode.Strict, "read", true)]
+    [InlineData(ValidationMode.Permissive, "read", true)]
+    [InlineData(ValidationMode.Strict, "delete", false)]
+    [InlineData(ValidationMode.Permissive, "delete", false)]
+    public void ValidateRequest_ValidatesActionInContext(ValidationMode mode, string id, bool isValid)
+    {
+        SchemaValidator validator = new(
+            SchemaDocument.UnmarshalCedar(SchemaTestData.LoadFixture("action_value_undeclared.cedarschema")).Resolve(), mode);
+        EntityUid via = new(new EntityType("Action"), new CedarString(id));
+        Request request = CreateRequest("Staff", "read", "Doc", "d1", Record(("via", via)), principalId: "valid");
+
+        ValidationResult result = validator.ValidateRequest(request);
+
+        Assert.Equal(isValid, result.IsValid);
+        if (isValid)
+        {
+            Assert.Empty(result.Errors);
+        }
+        else
+        {
+            Assert.Equal("request's action `Action::\"delete\"` is not declared in the schema", Assert.Single(result.Errors));
+        }
+    }
+
+    [Theory]
+    [InlineData("read", true)]
+    [InlineData("delete", false)]
+    public void ValidateRequest_ValidatesActionInNestedContext(string id, bool isValid)
+    {
+        SchemaValidator validator = CreateValidator(
+            """
+            entity Staff;
+            entity Doc;
+            action read appliesTo {
+                principal: Staff,
+                resource: Doc,
+                context: { nested: { via: Set<Action> } }
+            };
+            """);
+        EntityUid via = new(new EntityType("Action"), new CedarString(id));
+        Request request = CreateRequest("Staff", "read", "Doc", "d1",
+            Record(("nested", Record(("via", new CedarSet(via))))));
+
+        ValidationResult result = validator.ValidateRequest(request);
+
+        Assert.Equal(isValid, result.IsValid);
+        if (isValid)
+        {
+            Assert.Empty(result.Errors);
+        }
+        else
+        {
+            Assert.Equal("request's action `Action::\"delete\"` is not declared in the schema", Assert.Single(result.Errors));
+        }
+    }
+
+    [Fact]
+    public void ValidateRequest_ReportsFirstContextEnumErrorBeforeLaterActionError()
+    {
+        ResolvedSchema schema = SchemaDocument.UnmarshalCedar(
+            """
+            entity Status enum ["active"];
+            entity Staff;
+            entity Doc;
+            action read appliesTo {
+                principal: Staff,
+                resource: Doc,
+                context: { status: Status, via: Action }
+            };
+            """).Resolve();
+        EntityUid read = new(new EntityType("Action"), new CedarString("read"));
+        ResolvedAction action = schema.Actions[read];
+        ResolvedAppliesTo appliesTo = action.AppliesTo!;
+        // Frozen schema dictionaries do not guarantee declaration order.
+        ResolvedRecordType context = appliesTo.Context with
+        {
+            Attributes = new Dictionary<string, ResolvedAttribute>
+            {
+                ["status"] = appliesTo.Context.Attributes["status"],
+                ["via"] = appliesTo.Context.Attributes["via"]
+            }
+        };
+        SchemaValidator validator = new(schema with
+        {
+            Actions = new Dictionary<EntityUid, ResolvedAction>
+            {
+                [read] = action with { AppliesTo = appliesTo with { Context = context } }
+            }
+        });
+        Request request = CreateRequest("Staff", "read", "Doc", "d1",
+            Record(
+                ("status", new EntityUid(new EntityType("Status"), new CedarString("bogus"))),
+                ("via", new EntityUid(new EntityType("Action"), new CedarString("delete")))));
+
+        ValidationResult result = validator.ValidateRequest(request);
+
+        Assert.False(result.IsValid);
+        Assert.Equal(EnumMsg("bogus"), Assert.Single(result.Errors));
+    }
+
     private static string EnumMsg(string id) =>
         $"entity `Status::\"{id}\"` is of an enumerated entity type, but `\"{id}\"` is not declared as a valid eid";
 

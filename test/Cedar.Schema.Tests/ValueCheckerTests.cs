@@ -9,10 +9,12 @@ public sealed class ValueCheckerTests
 {
     private static readonly IReadOnlyDictionary<EntityType, ResolvedEnum> NoEnums = new Dictionary<EntityType, ResolvedEnum>();
 
+    private static readonly IReadOnlyDictionary<EntityUid, ResolvedAction> NoActions = new Dictionary<EntityUid, ResolvedAction>();
+
     [Fact]
     public void CheckValue_AcceptsMatchingPrimitive()
     {
-        (bool isDeserError, string? error, _) = ValueChecker.CheckValue(new Cedar.Types.CedarString("ok"), new ResolvedStringType(), NoEnums);
+        (bool isDeserError, string? error, _, _) = ValueChecker.CheckValue(new Cedar.Types.CedarString("ok"), new ResolvedStringType(), NoEnums, NoActions);
 
         Assert.False(isDeserError);
         Assert.Null(error);
@@ -29,7 +31,7 @@ public sealed class ValueCheckerTests
             }
         };
 
-        (bool isDeserError, string? error, _) = ValueChecker.CheckRecord(new CedarRecord(), expected, NoEnums);
+        (bool isDeserError, string? error, _, _) = ValueChecker.CheckRecord(new CedarRecord(), expected, NoEnums, NoActions);
 
         Assert.False(isDeserError);
         Assert.Contains("missing required attribute", error);
@@ -43,9 +45,9 @@ public sealed class ValueCheckerTests
             Attributes = new Dictionary<string, ResolvedAttribute>()
         };
 
-        (bool isDeserError, string? error, _) = ValueChecker.CheckRecord(
+        (bool isDeserError, string? error, _, _) = ValueChecker.CheckRecord(
             new CedarRecord(new Dictionary<Cedar.Types.CedarString, ICedarData> { [new Cedar.Types.CedarString("extra")] = new Cedar.Types.CedarLong(1) }),
-            expected, NoEnums);
+            expected, NoEnums, NoActions);
 
         Assert.True(isDeserError);
         Assert.Contains("unexpected attribute", error);
@@ -75,7 +77,7 @@ public sealed class ValueCheckerTests
             }
         };
 
-        (bool isDeserError, string? error, _) = ValueChecker.CheckRecord(new CedarRecord(), expected, NoEnums);
+        (bool isDeserError, string? error, _, _) = ValueChecker.CheckRecord(new CedarRecord(), expected, NoEnums, NoActions);
 
         Assert.False(isDeserError);
         Assert.Equal("missing required attribute \"first\"", error);
@@ -91,7 +93,7 @@ public sealed class ValueCheckerTests
 
         CedarRecord record = Record(("zeta", new CedarLong(1)), ("alpha", new CedarLong(2)));
 
-        (bool isDeserError, string? error, _) = ValueChecker.CheckRecord(record, expected, NoEnums);
+        (bool isDeserError, string? error, _, _) = ValueChecker.CheckRecord(record, expected, NoEnums, NoActions);
 
         Assert.True(isDeserError);
         Assert.Equal("unexpected attribute \"alpha\"", error);
@@ -110,7 +112,7 @@ public sealed class ValueCheckerTests
 
         CedarRecord record = Record(("extra", new CedarLong(1)));
 
-        (bool isDeserError, string? error, _) = ValueChecker.CheckRecord(record, expected, NoEnums);
+        (bool isDeserError, string? error, _, _) = ValueChecker.CheckRecord(record, expected, NoEnums, NoActions);
 
         Assert.False(isDeserError);
         Assert.Equal("missing required attribute \"name\"", error);
@@ -127,7 +129,7 @@ public sealed class ValueCheckerTests
             }
         };
 
-        (bool isDeserError, string? error, _) = ValueChecker.CheckRecord(new CedarRecord(), expected, NoEnums);
+        (bool isDeserError, string? error, _, _) = ValueChecker.CheckRecord(new CedarRecord(), expected, NoEnums, NoActions);
 
         Assert.False(isDeserError);
         Assert.Null(error);
@@ -155,7 +157,7 @@ public sealed class ValueCheckerTests
 
         CedarRecord record = Record(("profile", Record(("active", new CedarString("yes")))));
 
-        (bool isDeserError, string? error, _) = ValueChecker.CheckRecord(record, expected, NoEnums);
+        (bool isDeserError, string? error, _, _) = ValueChecker.CheckRecord(record, expected, NoEnums, NoActions);
 
         Assert.False(isDeserError);
         Assert.Equal("attribute \"profile\": attribute \"active\": expected Boolean, got CedarString", error);
@@ -174,7 +176,7 @@ public sealed class ValueCheckerTests
 
         CedarRecord record = Record(("name", new CedarLong(1)));
 
-        (bool isDeserError, string? error, _) = ValueChecker.CheckRecord(record, expected, NoEnums);
+        (bool isDeserError, string? error, _, _) = ValueChecker.CheckRecord(record, expected, NoEnums, NoActions);
 
         Assert.False(isDeserError);
         Assert.Equal("attribute \"name\": expected String, got CedarLong", error);
@@ -183,7 +185,7 @@ public sealed class ValueCheckerTests
     [Fact]
     public void CheckValue_AcceptsMatchingLong()
     {
-        (bool isDeserError, string? error, _) = ValueChecker.CheckValue(new CedarLong(1), new ResolvedLongType(), NoEnums);
+        (bool isDeserError, string? error, _, _) = ValueChecker.CheckValue(new CedarLong(1), new ResolvedLongType(), NoEnums, NoActions);
 
         Assert.False(isDeserError);
         Assert.Null(error);
@@ -192,7 +194,7 @@ public sealed class ValueCheckerTests
     [Fact]
     public void CheckValue_AcceptsMatchingBool()
     {
-        (bool isDeserError, string? error, _) = ValueChecker.CheckValue(CedarBool.True, new ResolvedBoolType(), NoEnums);
+        (bool isDeserError, string? error, _, _) = ValueChecker.CheckValue(CedarBool.True, new ResolvedBoolType(), NoEnums, NoActions);
 
         Assert.False(isDeserError);
         Assert.Null(error);
@@ -201,7 +203,7 @@ public sealed class ValueCheckerTests
     [Fact]
     public void CheckValue_RejectsPrimitiveMismatch()
     {
-        (bool isDeserError, string? error, _) = ValueChecker.CheckValue(CedarBool.True, new ResolvedStringType(), NoEnums);
+        (bool isDeserError, string? error, _, _) = ValueChecker.CheckValue(CedarBool.True, new ResolvedStringType(), NoEnums, NoActions);
 
         Assert.False(isDeserError);
         Assert.Equal("expected String, got CedarBool", error);
@@ -210,7 +212,7 @@ public sealed class ValueCheckerTests
     [Fact]
     public void CheckSet_RejectsNonSetValue()
     {
-        (bool isDeserError, string? error, _) = ValueChecker.CheckValue(new CedarLong(1), new ResolvedSetType(new ResolvedLongType()), NoEnums);
+        (bool isDeserError, string? error, _, _) = ValueChecker.CheckValue(new CedarLong(1), new ResolvedSetType(new ResolvedLongType()), NoEnums, NoActions);
 
         Assert.True(isDeserError);
         Assert.Equal("expected Set, got CedarLong", error);
@@ -219,7 +221,7 @@ public sealed class ValueCheckerTests
     [Fact]
     public void CheckSet_RejectsElementTypeMismatch()
     {
-        (bool isDeserError, string? error, _) = ValueChecker.CheckValue(new CedarSet(new CedarString("x")), new ResolvedSetType(new ResolvedLongType()), NoEnums);
+        (bool isDeserError, string? error, _, _) = ValueChecker.CheckValue(new CedarSet(new CedarString("x")), new ResolvedSetType(new ResolvedLongType()), NoEnums, NoActions);
 
         Assert.False(isDeserError);
         Assert.Equal("set element: expected Long, got CedarString", error);
@@ -228,7 +230,7 @@ public sealed class ValueCheckerTests
     [Fact]
     public void CheckEntityValue_RejectsNonEntityUid()
     {
-        (bool isDeserError, string? error, _) = ValueChecker.CheckValue(new CedarLong(1), new ResolvedEntityType(new EntityType("User")), NoEnums);
+        (bool isDeserError, string? error, _, _) = ValueChecker.CheckValue(new CedarLong(1), new ResolvedEntityType(new EntityType("User")), NoEnums, NoActions);
 
         Assert.True(isDeserError);
         Assert.Equal("expected EntityUID, got CedarLong", error);
@@ -237,9 +239,9 @@ public sealed class ValueCheckerTests
     [Fact]
     public void CheckEntityValue_RejectsWrongEntityType()
     {
-        (bool isDeserError, string? error, _) = ValueChecker.CheckValue(
+        (bool isDeserError, string? error, _, _) = ValueChecker.CheckValue(
             new EntityUid(new EntityType("Group"), new CedarString("ops")),
-            new ResolvedEntityType(new EntityType("User")), NoEnums);
+            new ResolvedEntityType(new EntityType("User")), NoEnums, NoActions);
 
         Assert.False(isDeserError);
         Assert.Equal("expected entity type \"User\", got \"Group\"", error);
@@ -294,8 +296,8 @@ public sealed class ValueCheckerTests
     {
         IReadOnlyDictionary<EntityType, ResolvedEnum> enums = StatusEnums();
 
-        (bool isDeserError, string? error, InvalidEnumEntityError? enumError) = ValueChecker.CheckValue(
-            Uid("Status", "active"), new ResolvedEntityType(new EntityType("Status")), enums);
+        (bool isDeserError, string? error, InvalidEnumEntityError? enumError, _) = ValueChecker.CheckValue(
+            Uid("Status", "active"), new ResolvedEntityType(new EntityType("Status")), enums, NoActions);
 
         Assert.False(isDeserError);
         Assert.Null(error);
@@ -308,8 +310,8 @@ public sealed class ValueCheckerTests
         IReadOnlyDictionary<EntityType, ResolvedEnum> enums = StatusEnums();
         EntityUid uid = Uid("Status", "bogus");
 
-        (bool isDeserError, string? error, InvalidEnumEntityError? enumError) = ValueChecker.CheckValue(
-            uid, new ResolvedEntityType(new EntityType("Status")), enums);
+        (bool isDeserError, string? error, InvalidEnumEntityError? enumError, _) = ValueChecker.CheckValue(
+            uid, new ResolvedEntityType(new EntityType("Status")), enums, NoActions);
 
         Assert.False(isDeserError);
         Assert.Equal(EnumMsg("bogus"), error);
@@ -321,8 +323,8 @@ public sealed class ValueCheckerTests
     {
         IReadOnlyDictionary<EntityType, ResolvedEnum> enums = StatusEnums();
 
-        (bool isDeserError, string? error, InvalidEnumEntityError? enumError) = ValueChecker.CheckValue(
-            Uid("Status", "bogus"), new ResolvedEntityType(new EntityType("Group")), enums);
+        (bool isDeserError, string? error, InvalidEnumEntityError? enumError, _) = ValueChecker.CheckValue(
+            Uid("Status", "bogus"), new ResolvedEntityType(new EntityType("Group")), enums, NoActions);
 
         Assert.False(isDeserError);
         Assert.Equal("expected entity type \"Group\", got \"Status\"", error);
@@ -342,12 +344,103 @@ public sealed class ValueCheckerTests
             }
         };
 
-        (bool isDeserError, string? error, InvalidEnumEntityError? enumError) = ValueChecker.CheckRecord(
-            Record(("s", new CedarSet(uid))), expected, enums);
+        (bool isDeserError, string? error, InvalidEnumEntityError? enumError, _) = ValueChecker.CheckRecord(
+            Record(("s", new CedarSet(uid))), expected, enums, NoActions);
 
         Assert.False(isDeserError);
         Assert.Equal("attribute \"s\": set element: " + EnumMsg("bogus"), error);
         Assert.Equal(new InvalidEnumEntityError(uid), enumError);
+    }
+
+    [Theory]
+    [InlineData("Action", "read", "delete")]
+    [InlineData("NS::Action", "view", "drop")]
+    public void CheckEntityValue_RejectsUndeclaredActionId(string type, string declaredId, string undeclaredId)
+    {
+        EntityUid uid = Uid(type, undeclaredId);
+
+        (bool isDeserError, string? error, InvalidEnumEntityError? enumError, UndeclaredActionError? actionError) =
+            ValueChecker.CheckValue(uid, new ResolvedEntityType(uid.Type), NoEnums, DeclaredActions(Uid(type, declaredId)));
+
+        Assert.False(isDeserError);
+        Assert.Equal($"found action entity `{uid}`, but it was not declared as an action in the schema", error);
+        Assert.Null(enumError);
+        Assert.Equal(new UndeclaredActionError(uid), actionError);
+        Assert.Equal(error, actionError!.ToString());
+    }
+
+    [Theory]
+    [InlineData("Action", "read")]
+    [InlineData("NS::Action", "view")]
+    public void CheckEntityValue_AcceptsDeclaredActionId(string type, string id)
+    {
+        EntityUid uid = Uid(type, id);
+
+        (bool isDeserError, string? error, InvalidEnumEntityError? enumError, UndeclaredActionError? actionError) =
+            ValueChecker.CheckValue(uid, new ResolvedEntityType(uid.Type), NoEnums, DeclaredActions(uid));
+
+        Assert.False(isDeserError);
+        Assert.Null(error);
+        Assert.Null(enumError);
+        Assert.Null(actionError);
+    }
+
+    [Fact]
+    public void CheckRecord_PreservesActionErrorThroughAttributeAndSetWrapping()
+    {
+        EntityUid uid = Uid("Action", "delete");
+        ResolvedRecordType expected = new()
+        {
+            Attributes = new Dictionary<string, ResolvedAttribute>
+            {
+                ["a"] = new() { Type = new ResolvedSetType(new ResolvedEntityType(uid.Type)) }
+            }
+        };
+
+        (bool isDeserError, string? error, InvalidEnumEntityError? enumError, UndeclaredActionError? actionError) =
+            ValueChecker.CheckRecord(Record(("a", new CedarSet(uid))), expected, NoEnums, NoActions);
+
+        Assert.False(isDeserError);
+        Assert.Equal("attribute \"a\": set element: found action entity `Action::\"delete\"`, but it was not declared as an action in the schema", error);
+        Assert.Null(enumError);
+        Assert.Equal(new UndeclaredActionError(uid), actionError);
+    }
+
+    [Fact]
+    public void CheckEntityValue_TypeMismatchReportedBeforeActionCheck()
+    {
+        (bool isDeserError, string? error, InvalidEnumEntityError? enumError, UndeclaredActionError? actionError) =
+            ValueChecker.CheckValue(Uid("Action", "delete"), new ResolvedEntityType(new EntityType("User")), NoEnums, NoActions);
+
+        Assert.False(isDeserError);
+        Assert.Equal("expected entity type \"User\", got \"Action\"", error);
+        Assert.Null(enumError);
+        Assert.Null(actionError);
+    }
+
+    [Theory]
+    [InlineData("Actions")]
+    [InlineData("MyAction")]
+    [InlineData("NS::Actions")]
+    public void CheckEntityValue_DoesNotTreatSimilarTypeNamesAsActions(string type)
+    {
+        EntityUid uid = Uid(type, "any");
+
+        (bool isDeserError, string? error, InvalidEnumEntityError? enumError, UndeclaredActionError? actionError) =
+            ValueChecker.CheckValue(uid, new ResolvedEntityType(uid.Type), NoEnums, NoActions);
+
+        Assert.False(isDeserError);
+        Assert.Null(error);
+        Assert.Null(enumError);
+        Assert.Null(actionError);
+    }
+
+    private static IReadOnlyDictionary<EntityUid, ResolvedAction> DeclaredActions(EntityUid uid)
+    {
+        return new Dictionary<EntityUid, ResolvedAction>
+        {
+            [uid] = new() { Entity = new Entity(uid, new EntityUidSet(), new CedarRecord(), new CedarRecord()) }
+        };
     }
 
     private static IReadOnlyDictionary<EntityType, ResolvedEnum> StatusEnums()

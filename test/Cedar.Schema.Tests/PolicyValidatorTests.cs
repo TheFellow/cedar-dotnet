@@ -197,6 +197,14 @@ public sealed class PolicyValidatorTests
         AssertFixturePolicyErrors("entity_enum_invalid", mode, policyId, expectedErrors);
     }
 
+    [Theory]
+    [InlineData(ValidationMode.Strict)]
+    [InlineData(ValidationMode.Permissive)]
+    public void ValidatePolicy_AcceptsActionTypedValueComparison(ValidationMode mode)
+    {
+        AssertFixturePolicyErrors("action_value_undeclared", mode, "policy0", []);
+    }
+
     [Fact]
     public void ValidatePolicy_ReportsUnprefixedEnumErrorForEmptyPolicyId()
     {
