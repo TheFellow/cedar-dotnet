@@ -308,6 +308,21 @@ public static class SchemaResolver
                         throw new InvalidOperationException($"entity \"{qualifiedName}\" shape: {exception.Message}", exception);
                     }
                 }
+                else if (entity.ShapeType is not null)
+                {
+                    ResolvedType resolvedShape;
+                    try
+                    {
+                        resolvedShape = ResolveType(namespaceName, entity.ShapeType);
+                    }
+                    catch (InvalidOperationException exception)
+                    {
+                        throw new InvalidOperationException($"entity \"{qualifiedName}\" shape: {exception.Message}", exception);
+                    }
+
+                    shape = resolvedShape as ResolvedRecordType
+                        ?? throw new InvalidOperationException($"entity \"{qualifiedName}\" shape must resolve to a record type");
+                }
 
                 ResolvedType? tags = null;
                 if (entity.Tags is not null)

@@ -34,6 +34,13 @@ public sealed record EntityDecl
 
     public RecordType? Shape { get; init; }
 
+    /// <summary>
+    /// A shape that isn't an inline record, such as a common-type reference
+    /// (<c>{"type":"Profile"}</c> or <c>{"type":"EntityOrCommon","name":"Profile"}</c>).
+    /// Set only when <see cref="Shape"/> is null. Resolution requires it to resolve to a record type.
+    /// </summary>
+    public SchemaType? ShapeType { get; init; }
+
     public SchemaType? Tags { get; init; }
 }
 

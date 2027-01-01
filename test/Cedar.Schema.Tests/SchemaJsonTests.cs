@@ -614,23 +614,54 @@ public sealed class SchemaJsonTests
         Assert.Equal("entity \"Foo\" shape: type \"Record\" cannot have \"name\"", exception.Message);
     }
 
-    [Theory]
-    [InlineData("""{"":{"commonTypes":{"R":{"type":"Record","attributes":{"a":{"type":"Long"}}}},"entityTypes":{"A":{"shape":{"type":"R"}}},"actions":{}}}""")]
-    [InlineData("""{"":{"commonTypes":{"R":{"type":"Record","attributes":{}}},"entityTypes":{"A":{"shape":{"type":"EntityOrCommon","name":"R"}}},"actions":{}}}""")]
-    [InlineData("""{"":{"entityTypes":{"A":{"shape":{"type":"String"}}},"actions":{}}}""")]
-    public void UnmarshalJson_EntityShapeNonRecord_Throws(string json)
+    [Fact]
+    public void UnmarshalJson_EntityShapeTypeReference_RoundTrips()
     {
-        Assert.Throws<JsonException>(() => SchemaDocument.UnmarshalJson(json));
+        const string json = """{"NS":{"entityTypes":{"User":{"shape":{"type":"Profile"}}},"actions":{},"commonTypes":{"Profile":{"type":"Record","attributes":{"name":{"type":"String"}}}}}}""";
+
+        SchemaDocument document = SchemaDocument.UnmarshalJson(json);
+        EntityDecl user = document.Namespaces["NS"].Entities[new Ident("User")];
+
+        Assert.Null(user.Shape);
+        Assert.Equal(new TypeRef("Profile"), user.ShapeType);
+
+        SchemaDocument roundTripped = SchemaDocument.UnmarshalJson(document.MarshalJson());
+        EntityDecl roundTrippedUser = roundTripped.Namespaces["NS"].Entities[new Ident("User")];
+        Assert.Null(roundTrippedUser.Shape);
+        Assert.Equal(new TypeRef("Profile"), roundTrippedUser.ShapeType);
     }
 
     [Fact]
-    public void UnmarshalJson_EntityShapeNonRecord_Message()
+    public void UnmarshalJson_EntityShapeEntityOrCommon_SetsShapeType()
+    {
+        const string json = """{"":{"commonTypes":{"R":{"type":"Record","attributes":{}}},"entityTypes":{"A":{"shape":{"type":"EntityOrCommon","name":"R"}}},"actions":{}}}""";
+
+        EntityDecl entity = SchemaDocument.UnmarshalJson(json).GlobalNamespace.Entities[new Ident("A")];
+
+        Assert.Null(entity.Shape);
+        Assert.Equal(new TypeRef("R"), entity.ShapeType);
+    }
+
+    [Fact]
+    public void UnmarshalJson_EntityShapeString_SetsShapeType()
     {
         const string json = """{"":{"entityTypes":{"A":{"shape":{"type":"String"}}},"actions":{}}}""";
 
+        EntityDecl entity = SchemaDocument.UnmarshalJson(json).GlobalNamespace.Entities[new Ident("A")];
+
+        Assert.Null(entity.Shape);
+        Assert.IsType<StringType>(entity.ShapeType);
+    }
+
+    [Fact]
+    public void UnmarshalJson_EntityShapeInvalidAttribute_PrefixesError()
+    {
+        const string json = """{"":{"entityTypes":{"Foo":{"shape":{"type":"Record","attributes":{"a":{"type":"Long","name":"x"}}}}},"actions":{}}}""";
+
         JsonException exception = Assert.Throws<JsonException>(() => SchemaDocument.UnmarshalJson(json));
 
-        Assert.Equal("entity \"A\" shape: type \"String\" is not supported, must be \"Record\"", exception.Message);
+        Assert.Equal("entity \"Foo\" shape: type \"Long\" cannot have \"name\"", exception.Message);
+        Assert.IsType<JsonException>(exception.InnerException);
     }
 
     [Fact]
@@ -840,6 +871,7 @@ public sealed class SchemaJsonTests
         EntityDecl entity = document.GlobalNamespace.Entities[new Ident("A")];
         Assert.NotNull(entity.Shape);
         Assert.Empty(entity.Shape.Attributes);
+        Assert.Null(entity.ShapeType);
         RecordType tags = Assert.IsType<RecordType>(entity.Tags);
         Assert.Empty(tags.Attributes);
     }

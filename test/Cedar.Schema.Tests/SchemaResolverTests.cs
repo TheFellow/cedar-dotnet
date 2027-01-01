@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Cedar.Types;
 using Xunit;
@@ -7,6 +8,115 @@ namespace Cedar.Schema.Tests;
 
 public sealed class SchemaResolverTests
 {
+    [Fact]
+    public void Resolve_EntityShapeTypeReference()
+    {
+        SchemaDocument document = new()
+        {
+            Namespaces = new Dictionary<string, NamespaceDecl>(StringComparer.Ordinal)
+            {
+                ["NS"] = new()
+                {
+                    Entities = new Dictionary<Ident, EntityDecl>
+                    {
+                        [new Ident("User")] = new() { ShapeType = new TypeRef("Profile") }
+                    },
+                    CommonTypes = new Dictionary<Ident, CommonTypeDecl>
+                    {
+                        [new Ident("Profile")] = new()
+                        {
+                            Type = new RecordType
+                            {
+                                Attributes = new Dictionary<string, AttributeDecl>(StringComparer.Ordinal)
+                                {
+                                    ["name"] = new() { Type = new TypeRef("String") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        };
+
+        ResolvedSchema resolved = document.Resolve();
+
+        Assert.IsType<ResolvedStringType>(resolved.Entities[new EntityType("NS::User")].Shape.Attributes["name"].Type);
+    }
+
+    [Fact]
+    public void Resolve_EntityShapeTypeReferenceNonRecord_Throws()
+    {
+        SchemaDocument document = new()
+        {
+            GlobalNamespace = new NamespaceDecl
+            {
+                Entities = new Dictionary<Ident, EntityDecl>
+                {
+                    [new Ident("User")] = new() { ShapeType = new TypeRef("NotARecord") }
+                },
+                CommonTypes = new Dictionary<Ident, CommonTypeDecl>
+                {
+                    [new Ident("NotARecord")] = new() { Type = new StringType() }
+                }
+            }
+        };
+
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => document.Resolve());
+
+        Assert.Equal("entity \"User\" shape must resolve to a record type", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("""{"":{"commonTypes":{"UserShape":{"type":"Record","attributes":{"name":{"type":"String"}}}},"entityTypes":{"User":{"shape":{"type":"UserShape"}}},"actions":{}}}""", false, false)]
+    [InlineData("""{"":{"commonTypes":{"UserShape":{"type":"Record","attributes":{"name":{"type":"String"}}}},"entityTypes":{"User":{"shape":{"type":"EntityOrCommon","name":"UserShape"}}},"actions":{}}}""", false, false)]
+    [InlineData("""{"":{"entityTypes":{"User":{"shape":{"type":"Record","attributes":{"name":{"type":"String"}}}}},"actions":{}}}""", false, true)]
+    [InlineData("""{"":{"entityTypes":{"User":{"shape":{"type":"String"}}},"actions":{}}}""", true, false)]
+    [InlineData("""{"":{"entityTypes":{"User":{"shape":{"type":"Set","element":{"type":"String"}}}},"actions":{}}}""", true, false)]
+    public void ResolveJson_EntityShapes(string json, bool wantError, bool wantInline)
+    {
+        SchemaDocument document = SchemaDocument.UnmarshalJson(json);
+        EntityDecl entity = document.GlobalNamespace.Entities[new Ident("User")];
+        if (wantInline)
+        {
+            Assert.Single(Assert.IsType<RecordType>(entity.Shape).Attributes);
+            Assert.Null(entity.ShapeType);
+        }
+        else
+        {
+            Assert.Null(entity.Shape);
+            Assert.NotNull(entity.ShapeType);
+        }
+
+        if (wantError)
+        {
+            InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => document.Resolve());
+            Assert.Equal("entity \"User\" shape must resolve to a record type", exception.Message);
+            return;
+        }
+
+        ResolvedSchema resolved = document.Resolve();
+        ResolvedRecordType shape = resolved.Entities[new EntityType("User")].Shape;
+        Assert.Single(shape.Attributes);
+        Assert.IsType<ResolvedStringType>(shape.Attributes["name"].Type);
+
+        ResolvedSchema roundTripped = SchemaDocument.UnmarshalJson(document.MarshalJson()).Resolve();
+        ResolvedRecordType roundTrippedShape = roundTripped.Entities[new EntityType("User")].Shape;
+        Assert.Single(roundTrippedShape.Attributes);
+        Assert.IsType<ResolvedStringType>(roundTrippedShape.Attributes["name"].Type);
+    }
+
+    [Fact]
+    public void Resolve_EntityShapeUndefinedReference_PrefixesError()
+    {
+        const string json = """{"NS":{"entityTypes":{"User":{"shape":{"type":"Missing"}}},"actions":{}}}""";
+        SchemaDocument document = SchemaDocument.UnmarshalJson(json);
+
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => document.Resolve());
+
+        Assert.StartsWith("entity \"NS::User\" shape: ", exception.Message, StringComparison.Ordinal);
+        Assert.IsType<InvalidOperationException>(exception.InnerException);
+    }
+
     [Fact]
     public void Resolve_ActionHasCorrectEntityUid()
     {

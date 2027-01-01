@@ -8,6 +8,54 @@ namespace Cedar.Schema.Tests;
 
 public sealed class SchemaGuidedEntityParserTests
 {
+    [Theory]
+    [InlineData("Profile")]
+    [InlineData("Alias")]
+    public void ParseEntityMap_ShapeCommonTypeReference_ParsesGuided(string shapeType)
+    {
+        SchemaDocument schema = SchemaDocument.UnmarshalJson($$$$"""
+            {"":{
+              "commonTypes":{
+                "Profile":{"type":"Record","attributes":{"v":{"type":"Long"}}},
+                "Alias":{"type":"Profile"}
+              },
+              "entityTypes":{"TestEntity":{"shape":{"type":"{{{{shapeType}}}}"}}},
+              "actions":{}
+            }}
+            """);
+        byte[] json = """[{"uid":{"type":"TestEntity","id":"e1"},"attrs":{"v":42},"parents":[]}]"""u8.ToArray();
+
+        Entity entity = Assert.Single(SchemaGuidedEntityParser.ParseEntityMap(json, schema));
+
+        Assert.Equal(new CedarLong(42), entity.Attributes[new CedarString("v")]);
+
+        byte[] unknownAttributeJson = """[{"uid":{"type":"TestEntity","id":"e1"},"attrs":{"v":42,"extra":1},"parents":[]}]"""u8.ToArray();
+        InvalidDataException exception = Assert.Throws<InvalidDataException>(() =>
+            SchemaGuidedEntityParser.ParseEntityMap(unknownAttributeJson, schema));
+
+        Assert.Contains("contains unknown attribute", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("NotARecord")]
+    [InlineData("TestEntity")]
+    public void ParseEntityMap_ShapeNonRecordReference_Throws(string shapeType)
+    {
+        SchemaDocument schema = SchemaDocument.UnmarshalJson($$$$"""
+            {"":{
+              "commonTypes":{"NotARecord":{"type":"String"}},
+              "entityTypes":{"TestEntity":{"shape":{"type":"{{{{shapeType}}}}"}}},
+              "actions":{}
+            }}
+            """);
+        byte[] json = """[{"uid":{"type":"TestEntity","id":"e1"},"attrs":{},"parents":[]}]"""u8.ToArray();
+
+        InvalidDataException exception = Assert.Throws<InvalidDataException>(() =>
+            SchemaGuidedEntityParser.ParseEntityMap(json, schema));
+
+        Assert.Contains("entity shape must resolve to a record type", exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ParseEntityMap_StringAttribute_ParsesGuidedString()
     {

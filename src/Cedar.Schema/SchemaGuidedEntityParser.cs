@@ -88,7 +88,15 @@ public static class SchemaGuidedEntityParser
             return new Entity(uid, parents, new CedarRecord(), new CedarRecord());
         }
 
-        CedarRecord attributes = ParseEntityAttributes(element, entityDecl!.Shape, schema, currentNamespace);
+        RecordType? shape = entityDecl!.Shape;
+        if (shape is null && entityDecl.ShapeType is not null)
+        {
+            SchemaType normalizedShape = NormalizeSchemaType(entityDecl.ShapeType, schema, currentNamespace, new HashSet<string>(StringComparer.Ordinal));
+            shape = normalizedShape as RecordType
+                ?? throw new InvalidDataException($"Entity '{uid}': entity shape must resolve to a record type.");
+        }
+
+        CedarRecord attributes = ParseEntityAttributes(element, shape, schema, currentNamespace);
         CedarRecord tags = ParseEntityTags(element, entityDecl.Tags, schema, currentNamespace);
 
         return new Entity(uid, parents, attributes, tags);

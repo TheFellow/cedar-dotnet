@@ -140,6 +140,10 @@ internal static class SchemaJsonConverter
             {
                 jsonEntity.Shape = ToJsonRecordType(entity.Shape);
             }
+            else if (entity.ShapeType is not null)
+            {
+                jsonEntity.Shape = ToJsonType(entity.ShapeType);
+            }
 
             if (entity.Tags is not null)
             {
@@ -290,24 +294,27 @@ internal static class SchemaJsonConverter
             }
 
             RecordType? shape = null;
+            SchemaType? shapeType = null;
             if (pair.Value.Shape is not null)
             {
-                string shapeType;
+                SchemaType parsedShape;
                 try
                 {
-                    shapeType = CheckTypeMembers(pair.Value.Shape);
+                    parsedShape = FromJsonType(pair.Value.Shape);
                 }
                 catch (JsonException exception)
                 {
                     throw new JsonException($"entity \"{pair.Key}\" shape: {exception.Message}", exception);
                 }
 
-                if (shapeType != "Record")
+                if (parsedShape is RecordType record)
                 {
-                    throw new JsonException($"entity \"{pair.Key}\" shape: type \"{shapeType}\" is not supported, must be \"Record\"");
+                    shape = record;
                 }
-
-                shape = FromJsonRecordType($"{namespaceName}:entity {pair.Key} shape", pair.Value.Shape);
+                else
+                {
+                    shapeType = parsedShape;
+                }
             }
 
             entities.Add(new Ident(pair.Key), new EntityDecl
@@ -315,6 +322,7 @@ internal static class SchemaJsonConverter
                 Annotations = FromJsonAnnotations(pair.Value.Annotations),
                 ParentTypes = parentTypes,
                 Shape = shape,
+                ShapeType = shapeType,
                 Tags = pair.Value.Tags is null ? null : FromJsonType(pair.Value.Tags)
             });
         }
