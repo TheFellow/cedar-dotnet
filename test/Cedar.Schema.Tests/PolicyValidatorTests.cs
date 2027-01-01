@@ -125,6 +125,43 @@ public sealed class PolicyValidatorTests
         }
     }
 
+    public static IEnumerable<object[]> EntityEnumInvalidCases()
+    {
+        static string Bogus(string id) =>
+            $"for policy `{id}`: entity `Status::\"bogus\"` is of an enumerated entity type, but `\"bogus\"` is not declared as a valid eid";
+
+        foreach (ValidationMode mode in ValidationModes())
+        {
+            yield return [mode, "policy0", Array.Empty<string>()];
+            yield return [mode, "policy1", new[] { Bogus("policy1") }];
+            yield return [mode, "policy2", new[] { Bogus("policy2") }];
+            yield return [mode, "policy3", new[] { Bogus("policy3") }];
+            yield return [mode, "policy4", new[] { "for policy `policy4`: entity `Status::\"o\\'k\"` is of an enumerated entity type, but `\"o\\'k\"` is not declared as a valid eid" }];
+            yield return
+            [
+                mode,
+                "policy5",
+                new[]
+                {
+                    "for policy `policy5`, unable to find an applicable action given the policy scope constraints",
+                    Bogus("policy5")
+                }
+            ];
+            yield return [mode, "policy6", new[] { Bogus("policy6"), Bogus("policy6") }];
+            yield return
+            [
+                mode,
+                "policy7",
+                new[]
+                {
+                    "for policy `policy7`, attribute `missing` on entity type `Status` not found",
+                    Bogus("policy7")
+                }
+            ];
+            yield return [mode, "policy8", new[] { Bogus("policy8") }];
+        }
+    }
+
     [Theory]
     [MemberData(nameof(CapabilityExpressionCases))]
     public void ValidatePolicy_TracksCapabilitiesOnArbitraryExpressions(ValidationMode mode, string policyId, string? expectedError)
@@ -151,6 +188,88 @@ public sealed class PolicyValidatorTests
     public void ValidatePolicy_RequiresMatchingComparisonOperandTypes(ValidationMode mode, string policyId, string[] expectedErrors)
     {
         AssertFixturePolicyErrors("comparison_same_type", mode, policyId, expectedErrors);
+    }
+
+    [Theory]
+    [MemberData(nameof(EntityEnumInvalidCases))]
+    public void ValidatePolicy_ReportsUndeclaredEnumEntityIds(ValidationMode mode, string policyId, string[] expectedErrors)
+    {
+        AssertFixturePolicyErrors("entity_enum_invalid", mode, policyId, expectedErrors);
+    }
+
+    [Fact]
+    public void ValidatePolicy_ReportsUnprefixedEnumErrorForEmptyPolicyId()
+    {
+        SchemaValidator validator = CreateValidator(
+            """
+            entity Status enum ["active", "inactive"];
+            entity Document;
+            action check appliesTo { principal: Status, resource: Document };
+            """);
+        Policy policy = Policy.UnmarshalCedar(
+            """
+            permit(principal == Status::"bogus", action == Action::"check", resource);
+            """);
+
+        ValidationResult result = validator.ValidatePolicy("", policy);
+
+        Assert.False(result.IsValid);
+        Assert.Equal(
+            "entity `Status::\"bogus\"` is of an enumerated entity type, but `\"bogus\"` is not declared as a valid eid",
+            Assert.Single(result.Errors));
+    }
+
+    [Theory]
+    [InlineData(ValidationMode.Strict)]
+    [InlineData(ValidationMode.Permissive)]
+    public void ValidatePolicy_ChecksEnumIdsInNestedExpressionsInSourceOrder(ValidationMode mode)
+    {
+        SchemaValidator validator = new(
+            SchemaDocument.UnmarshalCedar(SchemaTestData.LoadFixture("entity_enum_invalid.cedarschema")).Resolve(),
+            mode);
+        Policy policy = Policy.UnmarshalCedar(
+            """
+            permit(
+                principal is User in Status::"principal",
+                action == Action::"inspect",
+                resource == Status::"resource"
+            ) when {
+                [Status::"set"].contains(
+                    if true then { value: Status::"then" }.value else Status::"else"
+                )
+            } unless { resource == Status::"unless" };
+            """);
+
+        ValidationResult result = validator.ValidatePolicy("nested", policy);
+
+        Assert.False(result.IsValid);
+        string[] ids = ["principal", "resource", "set", "then", "else", "unless"];
+        Assert.Equal(
+            ids.Select(static id => $"for policy `nested`: entity `Status::\"{id}\"` is of an enumerated entity type, but `\"{id}\"` is not declared as a valid eid").ToArray(),
+            result.Errors.ToArray());
+    }
+
+    [Theory]
+    [InlineData(ValidationMode.Strict)]
+    [InlineData(ValidationMode.Permissive)]
+    public void ValidatePolicy_ReportsEnumErrorsBetweenScopeAndActionApplicationErrors(ValidationMode mode)
+    {
+        SchemaValidator validator = new(
+            SchemaDocument.UnmarshalCedar(SchemaTestData.LoadFixture("entity_enum_invalid.cedarschema")).Resolve(),
+            mode);
+        Policy policy = Policy.UnmarshalCedar(
+            """
+            permit(principal == Status::"bogus", action == Action::"view", resource == Unknown::"doc");
+            """);
+
+        ValidationResult result = validator.ValidatePolicy("ordered", policy);
+
+        Assert.False(result.IsValid);
+        Assert.Collection(
+            result.Errors,
+            static error => Assert.Equal("for policy `ordered`, unrecognized entity type `Unknown`", error),
+            static error => Assert.Equal("for policy `ordered`: entity `Status::\"bogus\"` is of an enumerated entity type, but `\"bogus\"` is not declared as a valid eid", error),
+            static error => Assert.Equal("for policy `ordered`, unable to find an applicable action given the policy scope constraints", error));
     }
 
     [Fact]
