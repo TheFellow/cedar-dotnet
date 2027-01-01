@@ -353,18 +353,11 @@ public static class SchemaResolver
             foreach ((Ident name, EnumDecl @enum) in enums)
             {
                 EntityType qualifiedName = new(QualifyEntityType(namespaceName, name.Value));
-                List<EntityUid> values = [];
-
-                foreach (string value in @enum.Values)
-                {
-                    values.Add(new EntityUid(qualifiedName, new CedarString(value)));
-                }
-
                 _enums[qualifiedName] = new ResolvedEnum
                 {
                     Name = qualifiedName,
                     Annotations = @enum.Annotations.ToImmutableArray(),
-                    Values = values.ToImmutableArray()
+                    Values = ResolvedEnum.ResolveValues(qualifiedName, @enum.Values)
                 };
             }
         }

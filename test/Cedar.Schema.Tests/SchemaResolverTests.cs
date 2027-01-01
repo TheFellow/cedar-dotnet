@@ -382,6 +382,28 @@ public sealed class SchemaResolverTests
     }
 
     [Fact]
+    public void ResolvedEnum_LargeDeclarationPreservesOrderedValuesAndValidatesFullUid()
+    {
+        string[] ids = [.. Enumerable.Range(0, 32).Select(i => $"id{i}")];
+        string schema = "namespace App { entity Role enum [" + string.Join(", ", ids.Select(id => $"\"{id}\"")) + "]; }";
+        EntityType type = new("App::Role");
+        ResolvedEnum resolved = SchemaDocument.UnmarshalCedar(schema).Resolve().Enums[type];
+        EntityUid last = new(type, new CedarString(ids[^1]));
+        EntityUid otherType = new(new EntityType("Other::Role"), last.Id);
+
+        Assert.Equal(ids, resolved.Values.Select(uid => uid.Id.Value));
+        Assert.Null(resolved.Validate(last));
+        Assert.NotNull(resolved.Validate(otherType));
+        Assert.NotNull(resolved.Validate(new EntityUid(type, new CedarString("ID31"))));
+
+        List<EntityUid> replacement = [];
+        ResolvedEnum copy = resolved with { Values = replacement };
+        Assert.NotNull(copy.Validate(last));
+        replacement.Add(last);
+        Assert.Null(copy.Validate(last));
+    }
+
+    [Fact]
     public void Resolve_InlinesCommonTypesAndResolvesActionContextPath()
     {
         const string cedar =

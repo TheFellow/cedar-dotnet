@@ -38,6 +38,9 @@ public class TypeBenchmarks
     }
 
     [Benchmark]
+    public CedarDecimal ParseDecimal() => CedarDecimal.Parse("123.4567");
+
+    [Benchmark]
     public bool EntityLookup()
     {
         return _entities.TryGet(_targetUid, out _);

@@ -33,7 +33,15 @@ internal static class PolicyValidator
         (EntityType[]? resourceTypes, List<ValidationIssue> resourceErrors) = ScopeValidator.ValidateResourceScope(ast.ResourceScope, validator);
         issues.AddRange(resourceErrors);
 
-        issues.AddRange(ValidateEnumEntities(ast, validator));
+        if (validator.Schema.Enums.Count != 0)
+        {
+            CollectEnumIssues(ast.PrincipalScope, validator, issues);
+            CollectEnumIssues(ast.ResourceScope, validator, issues);
+            foreach (INode condition in ast.Conditions)
+            {
+                CollectEnumIssues(condition, validator, issues);
+            }
+        }
 
         ValidationIssue? actionApplicationError = ScopeValidator.ValidateActionApplication(principalTypes, resourceTypes, actionUids, validator);
         if (actionApplicationError is not null)
@@ -46,16 +54,15 @@ internal static class PolicyValidator
             issues.Add(new ValidationIssue("empty set literals are forbidden in policies"));
         }
 
-        List<RequestEnvironment> environments = RequestEnvironment.FilterForPolicy(
-            validator.RequestEnvironments,
-            principalTypes,
-            resourceTypes,
-            actionUids);
-
-        if (environments.Count > 0 && ast.Conditions.Length > 0 && (validator.IsStrict || actionApplicationError is null))
+        if (ast.Conditions.Length != 0 && (validator.IsStrict || actionApplicationError is null))
         {
-            TypeChecker typeChecker = new(validator);
-            issues.AddRange(typeChecker.TypecheckConditions(environments, ast.Conditions));
+            List<RequestEnvironment> environments = RequestEnvironment.FilterForPolicy(
+                validator.RequestEnvironments, principalTypes, resourceTypes, actionUids);
+            if (environments.Count != 0)
+            {
+                TypeChecker typeChecker = new(validator);
+                issues.AddRange(typeChecker.TypecheckConditions(environments, ast.Conditions));
+            }
         }
 
         if (issues.Count == 0)
@@ -85,31 +92,20 @@ internal static class PolicyValidator
 
     // Check every occurrence independently of scope narrowing and typechecking,
     // including conditions with no matching request environment or dead branches.
-    private static List<ValidationIssue> ValidateEnumEntities(PolicyAst ast, SchemaValidator validator)
+    private static void CollectEnumIssues(IScope scope, SchemaValidator validator, List<ValidationIssue> issues)
     {
-        List<ValidationIssue> issues = [];
-        foreach (IScope scope in new[] { ast.PrincipalScope, ast.ResourceScope })
+        switch (scope)
         {
-            switch (scope)
-            {
-                case ScopeEq eq:
-                    CheckEnumEntity(eq.Entity, validator, issues);
-                    break;
-                case ScopeIn inScope:
-                    CheckEnumEntity(inScope.Entity, validator, issues);
-                    break;
-                case ScopeIsIn isIn:
-                    CheckEnumEntity(isIn.Entity, validator, issues);
-                    break;
-            }
+            case ScopeEq eq:
+                CheckEnumEntity(eq.Entity, validator, issues);
+                break;
+            case ScopeIn inScope:
+                CheckEnumEntity(inScope.Entity, validator, issues);
+                break;
+            case ScopeIsIn isIn:
+                CheckEnumEntity(isIn.Entity, validator, issues);
+                break;
         }
-
-        foreach (INode condition in ast.Conditions)
-        {
-            CollectEnumIssues(condition, validator, issues);
-        }
-
-        return issues;
     }
 
     private static void CheckEnumEntity(EntityUid uid, SchemaValidator validator, List<ValidationIssue> issues)

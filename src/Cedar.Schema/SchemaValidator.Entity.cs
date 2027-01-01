@@ -35,6 +35,11 @@ public sealed partial class SchemaValidator
                 return ValidationResult.Failure(error.Message);
             }
 
+            if (entity.Parents.Count == 0 && entity.Attributes.Count == 0 && entity.Tags.Count == 0)
+            {
+                return ValidationResult.Success;
+            }
+
             return ValidateRegularEntity(entity, new ResolvedEntity { Name = entity.Uid.Type });
         }
 

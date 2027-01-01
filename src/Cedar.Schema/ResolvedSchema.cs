@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using Cedar.Types;
@@ -36,6 +37,70 @@ public sealed record ResolvedEnum
     public IReadOnlyList<EntityUid> Values { get; init; }
         = Array.Empty<EntityUid>();
 
+    internal static IReadOnlyList<EntityUid> ResolveValues(EntityType type, IReadOnlyList<string> ids)
+    {
+        EntityUid[] values = new EntityUid[ids.Count];
+        for (int index = 0; index < values.Length; index++)
+        {
+            values[index] = new EntityUid(type, new CedarString(ids[index]));
+        }
+
+        return new ResolvedValues(type, values);
+    }
+
+    private sealed class ResolvedValues : IReadOnlyList<EntityUid>
+    {
+        private readonly EntityType _type;
+        private readonly EntityUid[] _values;
+        private readonly HashSet<string>? _ids;
+
+        internal ResolvedValues(EntityType type, EntityUid[] values)
+        {
+            _type = type;
+            _values = values;
+            // Small enums are cheaper to scan. Larger ones keep an ID index.
+            if (values.Length >= 16)
+            {
+                _ids = new HashSet<string>(values.Length, StringComparer.Ordinal);
+                foreach (EntityUid uid in values)
+                {
+                    _ids.Add(uid.Id.Value);
+                }
+            }
+        }
+
+        public int Count => _values.Length;
+
+        public EntityUid this[int index] => _values[index];
+
+        public IEnumerator<EntityUid> GetEnumerator() => ((IEnumerable<EntityUid>)_values).GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+        internal bool ContainsUid(EntityUid uid)
+        {
+            if (uid.Type != _type)
+            {
+                return false;
+            }
+
+            if (_ids is not null)
+            {
+                return _ids.Contains(uid.Id.Value);
+            }
+
+            foreach (EntityUid value in _values)
+            {
+                if (value.Id.Value == uid.Id.Value)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     /// <summary>
     /// Returns an <see cref="InvalidEnumEntityError"/> if <paramref name="uid"/> isn't
     /// one of the enum's declared values; otherwise <see langword="null"/>.
@@ -44,7 +109,8 @@ public sealed record ResolvedEnum
     public InvalidEnumEntityError? Validate(EntityUid uid)
     {
         ArgumentNullException.ThrowIfNull(uid);
-        return Values.Contains(uid) ? null : new InvalidEnumEntityError(uid);
+        bool found = Values is ResolvedValues resolved ? resolved.ContainsUid(uid) : Values.Contains(uid);
+        return found ? null : new InvalidEnumEntityError(uid);
     }
 }
 

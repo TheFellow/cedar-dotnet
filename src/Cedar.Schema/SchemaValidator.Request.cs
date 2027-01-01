@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Cedar.Core;
 using Cedar.Schema.Internal.Validate;
@@ -8,6 +10,8 @@ namespace Cedar.Schema;
 
 public sealed partial class SchemaValidator
 {
+    private static readonly CedarRecord EmptyContext = new();
+
     /// <summary>
     /// Validates a request against its action's applicability and context schema,
     /// including declared IDs for enum principals, resources and context values.
@@ -28,31 +32,26 @@ public sealed partial class SchemaValidator
             return ValidationResult.Success;
         }
 
-        ValidationResult principalResult = ValidateRequestEntityType(request.Principal, "principal");
-        if (!principalResult.IsValid)
+        string? error = ValidateRequestEntity(request.Principal, action.AppliesTo.Principals, "principal", request.Action)
+            ?? ValidateRequestEntity(request.Resource, action.AppliesTo.Resources, "resource", request.Action);
+        if (error is not null)
         {
-            return principalResult;
+            return ValidationResult.Failure(error);
         }
 
-        if (!action.AppliesTo.Principals.Contains(request.Principal.Type))
+        CedarRecord context = request.Context ?? EmptyContext;
+        if (context.Count == 0 && action.AppliesTo.Context.Attributes.Count == 0)
         {
-            return ValidationResult.Failure($"principal type `{request.Principal.Type}` is not valid for `{request.Action}`");
+            return ValidationResult.Success;
         }
 
-        ValidationResult resourceResult = ValidateRequestEntityType(request.Resource, "resource");
-        if (!resourceResult.IsValid)
-        {
-            return resourceResult;
-        }
+        return ValidateRequestContext(request.Action, context, action.AppliesTo.Context);
+    }
 
-        if (!action.AppliesTo.Resources.Contains(request.Resource.Type))
-        {
-            return ValidationResult.Failure($"resource type `{request.Resource.Type}` is not valid for `{request.Action}`");
-        }
-
-        CedarRecord context = request.Context ?? new CedarRecord();
+    private ValidationResult ValidateRequestContext(EntityUid action, CedarRecord context, ResolvedRecordType expected)
+    {
         (bool _, string? error, InvalidEnumEntityError? enumError, UndeclaredActionError? actionError) =
-            ValueChecker.CheckRecord(context, action.AppliesTo.Context, _schema.Enums, _schema.Actions);
+            ValueChecker.CheckRecord(context, expected, _schema.Enums, _schema.Actions);
         if (enumError is not null)
         {
             return ValidationResult.Failure(enumError.Message);
@@ -66,25 +65,30 @@ public sealed partial class SchemaValidator
 
         if (error is not null)
         {
-            return ValidationResult.Failure($"context `{FormatContextRecord(context)}` is not valid for `{request.Action}`");
+            return ValidationResult.Failure($"context `{FormatContextRecord(context)}` is not valid for `{action}`");
         }
 
         return ValidationResult.Success;
     }
 
-    private ValidationResult ValidateRequestEntityType(EntityUid uid, string role)
+    private string? ValidateRequestEntity(EntityUid uid, IReadOnlyList<EntityType> applicableTypes, string role, EntityUid action)
     {
         if (_schema.Enums.TryGetValue(uid.Type, out ResolvedEnum? enumType))
         {
-            return enumType.Validate(uid) is { } error ? ValidationResult.Failure(error.Message) : ValidationResult.Success;
+            if (enumType.Validate(uid) is { } error)
+            {
+                return error.Message;
+            }
         }
-
-        if (_schema.Entities.ContainsKey(uid.Type))
+        else if (!_schema.Entities.ContainsKey(uid.Type))
         {
-            return ValidationResult.Success;
+            return $"{role} type `{uid.Type}` is not declared in the schema";
         }
 
-        return ValidationResult.Failure($"{role} type `{uid.Type}` is not declared in the schema");
+        bool applies = applicableTypes is ImmutableArray<EntityType> types
+            ? types.AsSpan().Contains(uid.Type)
+            : applicableTypes.Contains(uid.Type);
+        return applies ? null : $"{role} type `{uid.Type}` is not valid for `{action}`";
     }
 
     private static string FormatContextRecord(CedarRecord record)
