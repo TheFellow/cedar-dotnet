@@ -379,6 +379,12 @@ public sealed class ExtensionTests
         Assert.Throws<EvalException>(() => Invoke("decimal", new CedarString("notanumber")));
     }
 
+    [Fact]
+    public void Decimal_LeadingPlus_ThrowsEvalException()
+    {
+        Assert.Throws<EvalException>(() => Invoke("decimal", new CedarString("+1.0")));
+    }
+
     // --- Registry count (from Go TestExtensions: len(ExtMap)==22) ---
     // C# has additional datetime component extensions not present in Go.
 

@@ -80,6 +80,12 @@ public sealed record CedarDecimal : CedarValue, IComparable<CedarDecimal>
         return NewDecimal((long)scaled, -4);
     }
 
+    /// <summary>Parses a Cedar decimal with one to four fractional digits and no leading plus sign.</summary>
+    /// <param name="value">The decimal string, optionally prefixed with a minus sign.</param>
+    /// <returns>The parsed decimal value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
+    /// <exception cref="FormatException"><paramref name="value"/> has an invalid decimal format.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The parsed value is outside the Cedar decimal range.</exception>
     public static CedarDecimal Parse(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -88,6 +94,12 @@ public sealed record CedarDecimal : CedarValue, IComparable<CedarDecimal>
         if (decimalIndex < 0)
         {
             throw new FormatException("Decimal values must contain a decimal point.");
+        }
+
+        // long.TryParse with AllowLeadingSign accepts a leading '+', but Cedar's decimal grammar doesn't.
+        if (value[0] == '+')
+        {
+            throw new FormatException("Unexpected character '+' in decimal value.");
         }
 
         if (!long.TryParse(value[..decimalIndex], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long integerPart))

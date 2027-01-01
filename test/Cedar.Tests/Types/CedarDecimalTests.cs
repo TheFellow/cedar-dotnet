@@ -49,6 +49,8 @@ public sealed class CedarDecimalTests
     [InlineData("-")]
     [InlineData("a")]
     [InlineData("0")]
+    [InlineData("+1.0")]
+    [InlineData("+0.5")]
     [InlineData("1.")]
     [InlineData("1.00000")]
     [InlineData("1.12345")]
